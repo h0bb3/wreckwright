@@ -5,6 +5,8 @@ Huvudadressen https://h0bb3.github.io/wreckwright/ visar den version som en frä
 - `v0/index.html` är originalfilen `wreckwright-v0.html` (sha256 `cf2b3fe2ecc7d53055662daebb7ab739d4e71b5fb72026a303d7a0721a3e6937`) med två tillägg: raden om att det är en prototyp (dold i strid och svets, där skärmhöjden är uträknad) och en tom ikon så att webbläsaren inte loggar 404. Ändra eller flytta den inte utan att Tobias bett om det.
 - `index.html` byggs på datorn homarchy ur `~/circus-inkorg/armada-pitch/tobias-idle/steg1/game` med `tools/bundle.py`. Ändra källan där, inte den byggda filen. Samma fil visas på en sida i circus.
 - Tobias provade v0 och förstod varken vad som hände eller vad han skulle göra. Regler sedan dess: en lysande knapp per skärm och alltid en, varje val visar sin följd som en siffra före trycket, inga ord som måste förklaras, aldrig ett läge utan nästa steg. Nya regler visas en i taget. Hellre mindre innehåll än mer.
+- Ett tryck på ett ensamt skepp i strid låter ledtråden om Fire stå kvar. Råd om placering visas först när det finns fler skepp.
+- Kör `tools/check.py URL` i steg1 mot den byggda filen före publicering. Den behöver Playwright, som finns i `~/.cache/circus-suites/venv` på homarchy.
 - Pröva ändringar med någon som bara får skärmen och ombeds berätta målet. Lyssna på vad den gissar, inte bara på om den svarar rätt.
 - v1 sparar i `localStorage` under `wreckwright-2`, v0 under `wreckwright-1`. v1 får läsa v0:s sparning men aldrig ändra den.
 - Raden om prototyp (i menyn i v1) ska länka till Loggen när inlägget om spelen finns.

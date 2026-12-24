@@ -847,7 +847,8 @@ function deck(){
   $('deck').innerHTML=`<p class="coach" id="coach" aria-live="polite">${word}</p><div id="line"></div>
    ${S.sector>1?`<div class="aim" role="radiogroup" aria-label="Which piece to go for"><span>Go for its</span>${KEYS.map((s,k)=>`<button role="radio" aria-checked="${B.aim===k}" data-aim="${k}">${SLOT[s]}</button>`).join('')}</div>`:''}
    <div class="foot">${btn('Fire','id="fire"','pulse')}${e.sector?btn('Leave','data-leave','link'):''}</div>`;
-  const l=line($('line'),B.line,{can:()=>firing(B,e),jam,tap:(i,c)=>{for(const x of $('line').children)x.classList.toggle('sel',x===c);const mute=c.classList.contains('mute'),s=S.fleet[i];$('coach').innerHTML=mute&&jam&&B.line[0]===i?'Jammed. Drag another ship here':mute?`${PARTS[s.s.t].name}: ${PARTS[s.s.t].say.toLowerCase()}`:`${G.shipName(s)}<small>${PARTS[s.s.t].say}. ${PARTS[s.m.t].say}. ${PARTS[s.b.t].say}.</small>`;},change:()=>{l.place();save();}});
+  // A lone ship has no order to read about: the way on (Fire) stays.
+  const l=line($('line'),B.line,{can:()=>firing(B,e),jam,tap:(i,c)=>{if(S.fleet.length<2)return;for(const x of $('line').children)x.classList.toggle('sel',x===c);const mute=c.classList.contains('mute'),s=S.fleet[i];$('coach').innerHTML=mute&&jam&&B.line[0]===i?'Jammed. Drag another ship here':mute?`${PARTS[s.s.t].name}: ${PARTS[s.s.t].say.toLowerCase()}`:`${G.shipName(s)}<small>${PARTS[s.s.t].say}. ${PARTS[s.m.t].say}. ${PARTS[s.b.t].say}.</small>`;},change:()=>{l.place();save();}});
   $('fire').onclick=()=>volley();
   if(e.sector&&B.b.n&&S.fleet.length<=5){$('fire').classList.remove('pulse');$('fire').disabled=true;$('line').inert=true;const mine=stage;setTimeout(()=>{if(stage===mine&&!busy)volley(1.8);},calm?60:500);}
 }
