@@ -183,6 +183,8 @@ button:disabled{cursor:default}
 .log td,.log th{text-align:right;padding:6px 0;border-top:1px solid var(--line);font-weight:500}
 .log td:first-child,.log th:first-child{text-align:left}
 .keep{display:grid;gap:8px}.keep textarea{width:100%;font:16px/1.35 ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+#credit a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--go);text-underline-offset:.2em;text-decoration-thickness:1.5px;display:inline-block;padding:11px 0}
+#credit a:hover,#credit a:active{color:var(--go)}
 #sheet{position:fixed;inset:0;z-index:8;background:#05090ad0;display:grid;place-items:end center;padding:12px}
 #sheet>div{width:100%;max-width:496px;background:#1a272d;border-radius:18px;padding:22px 18px 18px;text-align:center;display:grid;gap:12px;animation:rise .25s ease-out both}
 @keyframes rise{from{transform:translateY(40px);opacity:0}}
@@ -921,9 +923,9 @@ function result(again=false){
 }
 
 /* ---------- menu ---------- */
-// Opened in the middle of a choice, the menu goes back to that choice. Only these
-// screens: join adds a ship every time it is shown.
-const pause=()=>screen==='menu'?arg:['weld','loot'].includes(screen)?{back:[screen,arg]}:null;
+// Opened from a choice or detail screen, the menu goes back there. Never
+// include join: it adds a ship every time it is shown.
+const pause=()=>screen==='menu'?arg:['weld','loot','ship','spares'].includes(screen)?{back:[screen,arg]}:null;
 function menu(){
   const first=parse(read(FIRST)),before=parse(read(BACKUP));
   view.innerHTML=`<h2 class="big">Menu</h2><div class="list">
@@ -933,7 +935,7 @@ function menu(){
    ${btn('Start over from the first minute','data-over','quiet')}</div>
    ${KEEPS?'':`<div class="keep"><p>This copy forgets everything when it closes. Copy your fleet and paste it here next time.</p>${btn('Copy my fleet','data-keep','quiet')}<label for="code">Paste a fleet</label><textarea id="code" rows="2" spellcheck="false" autocomplete="off"></textarea>${btn('Use this fleet','data-load','quiet')}</div>`}
    <details class="log"><summary>Flight log</summary><table><thead><tr><th>Visit</th><th>Min</th><th>Parts</th><th>Welds</th><th>Fights</th></tr></thead><tbody>${[...S.log].reverse().slice(0,30).map(v=>`<tr><td>${new Date(v.a).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${Math.max(1,Math.round((v.b-v.a)/60e3))}</td><td>${v.p}</td><td>${v.w}</td><td>${v.f}</td></tr>`).join('')}</tbody></table></details>
-   <p class="soft" id="credit">Prototype made by AI agents.</p>
+   <p class="soft" id="credit"><a href="https://h0bb3.github.io/log/2026/12/24/two-games-i-dont-understand.html" target="_blank" rel="noopener">Prototype made by AI agents.</a></p>
    <div class="foot">${btn('Back',arg?.back?'data-back':'data-go="home"')}</div>`;
 }
 function swapFleet(s){const now=JSON.stringify(S),rev=S.rev,log=S.log;try{localStorage.setItem(BACKUP,now);}catch{}s.rev=rev;s.log=log;s.muted=S.muted;S=s;boot();}
