@@ -9,6 +9,7 @@ Huvudadressen https://h0bb3.github.io/wreckwright/ visar den version som en frä
 - Kör `tools/check.py URL` i steg1 mot den byggda filen före publicering. Den behöver Playwright, som finns i `~/.cache/circus-suites/venv` på homarchy.
 - Pröva ändringar med någon som bara får skärmen och ombeds berätta målet. Lyssna på vad den gissar, inte bara på om den svarar rätt.
 - Menyn som öppnas mitt i ett val (svetsning eller vrak) går med Back tillbaka till valet. Skicka aldrig tillbaka spelaren till `join`: den skärmen lägger till ett skepp varje gång den visas.
+- Ett val av del går att ångra ända tills den svetsas fast, även med ett enda skepp: `Other piece` går till samma vrak. Knappen visas bara när vraket har fler än en del. Vraket visas då redan isär (`stage.over`), utan ny explosion.
 - v1 sparar i `localStorage` under `wreckwright-2`, v0 under `wreckwright-1`. v1 får läsa v0:s sparning men aldrig ändra den.
 - Raden om prototyp (i menyn i v1) ska länka till Loggen när inlägget om spelen finns.
 - Flight log är spelarens egen lista och skickas ingenstans. Ingen telemetri ska läggas till.

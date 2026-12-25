@@ -525,6 +525,8 @@ function scene(canvas,{sky,rank,fleet,layout,plain}){
     shield(v,s){shield=v;strings=s;if(!v&&!down){down=true;breakT=t;if(!calm){flash=.35;shake=7;}}},
     up(){shield=1;down=false;},
     already(v,s,isDown){shield=v;strings=s;down=isDown;breakT=-9;},
+    // A battle that was over before this picture opened: no second explosion.
+    over(kind,slot){end=kind;endT=t-9;aim=slot;},
     finish(kind,slot){end=kind;endT=t;aim=slot<0?1:slot;if(kind!=='fled'&&!calm){shake=9;flash=kind==='hole'?.6:.4;const m=mid();burst(m.x,m.y,70,'#ffb066',260);}},
     stop(){dead=true;cancelAnimationFrame(frame);ro.disconnect();}
   };
@@ -758,7 +760,7 @@ function weld(){
   const {p}=arg,k=KEYS.indexOf(p.t[0]);
   if(S.fleet.length===1){
     const c=S.fleet[0];
-    view.innerHTML=`<div class="stage bench"><h2 class="big">Weld it onto your ship</h2><div class="ship ghost" id="big">${slices(KEYS.map(k=>ART[c[k].t]))}</div><div class="loose">${pic(p.t)}</div><h3>${PARTS[p.t].name}</h3><p>${PARTS[p.t].say}</p></div><div class="foot">${btn('Weld it on','data-onto="0"','pulse')}</div>`;
+    view.innerHTML=`<div class="stage bench"><h2 class="big">Weld it onto your ship</h2><div class="ship ghost" id="big">${slices(KEYS.map(k=>ART[c[k].t]))}</div><div class="loose">${pic(p.t)}</div><h3>${PARTS[p.t].name}</h3><p>${PARTS[p.t].say}</p></div><div class="foot">${btn('Weld it on','data-onto="0"','pulse')}${arg.from!=='spare'&&wreck()?.o.length>1?btn('Other piece','data-go="loot"','quiet'):''}</div>`;
     $('big').children[k].classList.add('old');return;
   }
   const g=S.fleet.map((_,i)=>gainOf(p,i)),top=Math.max(...g);
@@ -834,7 +836,7 @@ function battle(){
   $('sky').onclick=()=>{if(busy)quick=5;};
   const s=B.b;stage.already(s.shield/(e.shield||1),s.strings.map(v=>v/(e.shield/3||1)),s.down);
   meters(e,s.shield,s.hull,s.strings);
-  if(B.done){stage.finish(s.end,2);result(true);}else deck();
+  if(B.done){stage.over(s.end,2);result(true);}else deck();
 }
 function meters(e,sh,hull,strings){
   if($('mShield'))$('mShield').innerHTML=!e.plain&&e.f===2?strings.map((v,k)=>`<i style="width:${v/(e.shield/3)*33.3}%;background:${TINT[k]}"></i>`).join(''):`<i style="width:${sh/e.shield*100}%"></i>`;
