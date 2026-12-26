@@ -15,6 +15,7 @@ Huvudadressen https://h0bb3.github.io/wreckwright/ visar den version som en frä
 - Ett val av del går att ångra ända tills den svetsas fast, även med ett enda skepp: `Other piece` går till samma vrak. Knappen visas bara när vraket har fler än en del. Vraket visas då redan isär (`stage.over`), utan ny explosion.
 - I skeppskortet räknas skadeändringen för det visade skeppet, även när man bläddrar med en del öppen. `Spare parts` visar i stället bästa utfallet i hela flottan. Störst ökning kommer först i båda vyerna. Vid lika värde behålls lagringsordningen. Bara delar av samma typ och nivå räknas ihop som `×2`, `×3` osv.
 - `Reinforce` visar samma mått som reservdelarna även när spelaren inte har råd. `gainOf` räknar skillnaden mellan flottans avrundade skada per runda före och efter en nivåhöjning. Avrundar man själva skillnaden kan siffran avvika från det spelaren ser efter köpet.
+- Låt bekräftelsen av `Reinforce` försvinna när spelaren lämnar skeppskortet så att den inte skymmer nästa val. `Keep it for later` behöver däremot visa sin bekräftelse på nästa skärm.
 - v1 sparar i `localStorage` under `wreckwright-2`, v0 under `wreckwright-1`. v1 får läsa v0:s sparning men aldrig ändra den.
 - Raden om prototyp (`#credit` i menyn i v1) länkar i ny flik (`target="_blank" rel="noopener"`) till Loggen-inlägget `https://h0bb3.github.io/log/2026/12/24/two-games-i-dont-understand.html`.
 - Flight log är spelarens egen lista och skickas ingenstans. Ingen telemetri ska läggas till.
