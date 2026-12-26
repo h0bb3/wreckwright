@@ -133,7 +133,7 @@ button:disabled{cursor:default}
 .offers{display:grid;gap:8px;padding-bottom:4px}
 .offer{display:grid;grid-template-columns:84px 1fr auto;gap:10px;align-items:center;width:100%;min-height:84px;padding:8px 12px 8px 8px;background:var(--raise);border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--line)}
 .offer h3{font-size:22px}.offer p{font-size:15.5px;line-height:1.25}
-.offer em{font-style:normal;color:var(--go);font-weight:600;font-size:15px}
+.offer em{font-style:normal;color:var(--soft);font-weight:500;font-size:15px;white-space:nowrap}
 .offer span small,.held small{text-transform:capitalize}.offer .delta small{text-transform:none}
 .offer:active,.onto:active,.opt:active,.btn:active{filter:brightness(1.35)}
 .offer.pulse,.onto.pulse{animation:ring 1.5s ease-in-out infinite}
@@ -962,10 +962,10 @@ function shipView(){
      <div><h2 class="big">${G.shipName(c)}</h2>${info.length?`<p class="soft">${info.join(' · ')}</p>`:''}</div>
      ${many?'<button data-turn="1" aria-label="Next ship">›</button>':''}
    </div>${hint?`<small>${hint}</small>`:''}${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
-   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
-     return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
+   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length,ranked=rankedSpares(parts,x=>gainOf(x,i)),top=ranked[0]?.g||0;
+     return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${top>0?delta(top,`${n} spare`):`<em>${n?`${n} spare`:''}</em>`}</button>
       ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${+p.l>0?` +${(+p.l|0)*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
-        ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${spareKey(p)}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
+        ${ranked.map(({p,n,g})=>`<button class="opt" data-use="${spareKey(p)}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
 
