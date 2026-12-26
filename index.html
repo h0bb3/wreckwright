@@ -148,7 +148,9 @@ button:disabled{cursor:default}
 .spare{border-radius:12px}
 .spare.open{background:var(--raise);box-shadow:inset 0 0 0 1.5px var(--go)}.spare.open .offer{box-shadow:none;background:none}
 .melt{display:block;width:100%;min-height:44px;text-align:center;color:var(--soft);font-size:15px}
-.foot [data-melt-weaker]{flex-basis:100%;text-wrap:balance}
+.foot [data-melt-weaker]{flex-basis:100%;display:block;text-wrap:balance}
+.foot [data-melt-weaker] small{font-size:15px}
+.foot [data-melt-weaker="sure"]{box-shadow:inset 0 0 0 2px var(--soft)}
 .swap{padding:0 12px 12px;display:grid;gap:8px}.swap>p{font-size:15.5px}
 .swap [data-boost]{justify-content:space-between;padding-right:10px;text-align:left}
 .swap [data-boost]:disabled .delta{color:inherit}
@@ -205,6 +207,9 @@ button:disabled{cursor:default}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #app:has(.s-ship)~#toast{top:150px}
 #app:has(.s-spares)~#toast{top:46px;padding:7px 28px}
+/* When only Back remains, use the space vacated by the melt button. */
+#app:has(~#toast.on) .s-spares .foot:has(.btn:only-child){padding-top:76px}
+#app:has(.s-spares .foot .btn:only-child)~#toast{top:auto;bottom:86px}
 @media(max-height:640px){.target .ship{width:46%}.line:not(.r2){height:96px}.line:not(.r2) .card{height:96px}.card .up90{width:76px;margin-left:-38px}.pitch{font-size:27px;padding-bottom:6px}.btn.pulse{min-height:54px}}
 @media(max-width:359px){.onto{grid-template-columns:96px 1fr auto}.offer{grid-template-columns:64px 1fr auto}.goal p{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}.pulse{animation:none;outline:3px solid #ffd9ae}}
@@ -696,7 +701,7 @@ function line(el,ids,{can=()=>[],jam=false,tap,change}){
 let screen='',arg=null,stage=null,tick;
 const SCREENS={home,battle,loot,weld,welded,join,won,ship:shipView,spares,menu};
 function go(name,a=null,keep=false){
-  if(screen==='ship'&&(name!=='ship'||a.i!==arg.i))$('toast').classList.remove('on');
+  if((screen==='ship'&&(name!=='ship'||a.i!==arg.i))||(screen==='spares'&&name!=='spares'))$('toast').classList.remove('on');
   stage?.stop();stage=null;screen=name;arg=a;view.className='s-'+name;view.onclick=null;
   SCREENS[name]();if(screen!==name)return;chrome();
   if(!keep){view.scrollTo(0,0);if(navigator.userActivation?.hasBeenActive!==false)view.focus({preventScroll:true});}
@@ -830,7 +835,7 @@ function spares(){
   const weak=S.sector>1?g.filter(x=>x.g<=0):[];
   const n=weak.reduce((sum,x)=>sum+x.n,0),dm=weak.reduce((sum,x)=>sum+x.n*G.scrapValue(x.p),0);
   view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${spareKey(p)}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${spareKey(p)}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}
-    <div class="foot">${n>=2?btn(`Melt ${n} weaker parts (+${dm} dark matter)`,'data-melt-weaker','quiet'):''}
+    <div class="foot">${n>=2?btn(`Melt ${n} weaker parts (±0 or less)<small>+${dm} dark matter</small>`,'data-melt-weaker aria-live="polite"','quiet'):''}
       ${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
   if(n<2)return;
   const melt=view.querySelector('[data-melt-weaker]');
@@ -838,7 +843,7 @@ function spares(){
   melt.onclick=()=>{
     if(melt.dataset.meltWeaker!=='sure'){
       melt.dataset.meltWeaker='sure';
-      melt.textContent=`Sure? Melt ${n} parts for +${dm} dark matter`;
+      melt.prepend('Sure? ');
       return;
     }
     // Keep upgrades in storage order, including their individual origins.
