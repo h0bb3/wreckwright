@@ -148,6 +148,7 @@ button:disabled{cursor:default}
 .spare{border-radius:12px}
 .spare.open{background:var(--raise);box-shadow:inset 0 0 0 1.5px var(--go)}.spare.open .offer{box-shadow:none;background:none}
 .melt{display:block;width:100%;min-height:44px;text-align:center;color:var(--soft);font-size:15px}
+.foot [data-melt-weaker]{flex-basis:100%;text-wrap:balance}
 .swap{padding:0 12px 12px;display:grid;gap:8px}.swap>p{font-size:15.5px}
 .swap [data-boost]{justify-content:space-between;padding-right:10px;text-align:left}
 .swap [data-boost]:disabled .delta{color:inherit}
@@ -203,6 +204,7 @@ button:disabled{cursor:default}
 #toast{position:fixed;left:50%;top:54px;transform:translate(-50%,-14px);width:max-content;max-width:92vw;background:var(--ink);color:#0a1012;border-radius:10px;padding:9px 16px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 #app:has(.s-ship)~#toast{top:150px}
+#app:has(.s-spares)~#toast{top:46px;padding:7px 28px}
 @media(max-height:640px){.target .ship{width:46%}.line:not(.r2){height:96px}.line:not(.r2) .card{height:96px}.card .up90{width:76px;margin-left:-38px}.pitch{font-size:27px;padding-bottom:6px}.btn.pulse{min-height:54px}}
 @media(max-width:359px){.onto{grid-template-columns:96px 1fr auto}.offer{grid-template-columns:64px 1fr auto}.goal p{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}.pulse{animation:none;outline:3px solid #ffd9ae}}
@@ -807,18 +809,43 @@ function welded(){
     if(!calm)for(let j=0;j<14;j++){const q=document.createElement('i'),a=j/14*6.3+j%3;q.className='spark';q.style.cssText=`left:${x}%;--x:${Math.cos(a)*(50+j*7%60)}px;--y:${Math.sin(a)*(40+j*11%50)}px`;big.append(q);q.onanimationend=()=>q.remove();}}
   setTimeout(()=>{if($('score')){roll($('score'),before,after);if(up)sound.take();}},650);
 }
+const spareKey=p=>`${p.t},${p.l||0}`;
 function rankedSpares(parts,gain){
   const groups=new Map();
   for(const p of parts){
-    const key=p.t+(p.l||0),group=groups.get(key);
+    const key=spareKey(p),group=groups.get(key);
     if(group)group.n++;
     else groups.set(key,{p,n:1,g:gain(p)});
   }
   return [...groups.values()].sort((a,b)=>b.g-a.g);
 }
+function finishMelt(dm,keepPlace=false){
+  S.dm+=dm;save();
+  const y=view.scrollTop;go('spares',null,keepPlace);
+  if(keepPlace)view.scrollTo(0,y);
+  toast(`+${dm} dark matter`);
+}
 function spares(){
   const g=rankedSpares(S.spare,bestGain),g0=g[0]?.p;
-  view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${p.t},${p.l||0}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${p.t},${p.l||0}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}<div class="foot">${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
+  const weak=S.sector>1?g.filter(x=>x.g<=0):[];
+  const n=weak.reduce((sum,x)=>sum+x.n,0),dm=weak.reduce((sum,x)=>sum+x.n*G.scrapValue(x.p),0);
+  view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${spareKey(p)}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${spareKey(p)}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}
+    <div class="foot">${n>=2?btn(`Melt ${n} weaker parts (+${dm} dark matter)`,'data-melt-weaker','quiet'):''}
+      ${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
+  if(n<2)return;
+  const melt=view.querySelector('[data-melt-weaker]');
+  melt.onkeydown=e=>{if(e.key==='Enter'&&e.repeat)e.preventDefault();};
+  melt.onclick=()=>{
+    if(melt.dataset.meltWeaker!=='sure'){
+      melt.dataset.meltWeaker='sure';
+      melt.textContent=`Sure? Melt ${n} parts for +${dm} dark matter`;
+      return;
+    }
+    // Keep upgrades in storage order, including their individual origins.
+    const keys=new Set(weak.map(x=>spareKey(x.p)));
+    S.spare=S.spare.filter(p=>!keys.has(spareKey(p)));
+    finishMelt(dm);
+  };
 }
 // Preview the order as at home: a Tidal engine can fire in round two.
 const fleetFiring=(line,e)=>firing({line,b:{n:1}},e);
@@ -860,7 +887,7 @@ function shipView(){
    <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
       ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
-        ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${p.t},${p.l||0}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
+        ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${spareKey(p)}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
 
@@ -1016,7 +1043,7 @@ document.addEventListener('keydown',e=>{
   if(b){e.preventDefault();b.click();}
 });
 const locked=()=>{if(S.battle&&!S.battle.done){go('battle');return true;}return false;};
-const find=d=>{const [t,l]=d.split(',');return S.spare.findIndex(p=>p.t===t&&(p.l||0)===+l);};
+const find=d=>S.spare.findIndex(p=>spareKey(p)===d);
 const origin=e=>`Cut from ${/^The /.test(e.name)?e.name.replace('The','the'):(/^[AEIOU]/.test(e.name)?'an ':'a ')+e.name}`;
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b||b.disabled||!S||$('app').inert)return;const d=b.dataset;
@@ -1029,7 +1056,7 @@ document.addEventListener('click',ev=>{
   else if('later' in d){const p=claim();S.spare.push(p);save();toast(`${PARTS[p.t].name} is with your spare parts`);go(S.hold.length&&!waiting()?'loot':'home');}
   else if(d.spare){const p=S.spare[find(d.spare)];go('weld',{p,from:'spare'});}
   else if('undo' in d){[S.fleet,S.spare]=JSON.parse(undo);undo=null;save();go('home');}
-  else if(d.scrap){const p=S.spare.splice(find(d.scrap),1)[0];S.dm+=G.scrapValue(p);save();const y=view.scrollTop;go('spares',null,true);view.scrollTo(0,y);toast(`+${G.scrapValue(p)} dark matter`);}
+  else if(d.scrap){const p=S.spare.splice(find(d.scrap),1)[0];finishMelt(G.scrapValue(p),true);}
   else if(d.turn){const n=S.fleet.length;go('ship',{i:(arg.i+ +d.turn+n)%n,open:arg.open});}
   else if(d.part){const y=view.scrollTop;go('ship',{i:arg.i,open:arg.open===d.part?null:d.part},true);view.scrollTo(0,y);view.querySelector(`[data-part="${d.part}"]`).focus({preventScroll:true});}
   else if(d.use){if(locked())return;const p=S.spare[find(d.use)],i=arg.i;arg={p,from:'spare'};onto(i);}
