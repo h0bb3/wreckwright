@@ -687,6 +687,7 @@ function line(el,ids,{can=()=>[],jam=false,tap,change}){
 let screen='',arg=null,stage=null,tick;
 const SCREENS={home,battle,loot,weld,welded,join,won,ship:shipView,spares,menu};
 function go(name,a=null,keep=false){
+  if(screen==='ship'&&name!=='ship')$('toast').classList.remove('on');
   stage?.stop();stage=null;screen=name;arg=a;view.className='s-'+name;view.onclick=null;
   SCREENS[name]();if(screen!==name)return;chrome();
   if(!keep){view.scrollTo(0,0);if(navigator.userActivation?.hasBeenActive!==false)view.focus({preventScroll:true});}
