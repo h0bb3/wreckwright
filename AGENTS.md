@@ -14,4 +14,7 @@ Huvudadressen https://h0bb3.github.io/wreckwright/ visar den version som en frä
 - v1 sparar i `localStorage` under `wreckwright-2`, v0 under `wreckwright-1`. v1 får läsa v0:s sparning men aldrig ändra den.
 - Raden om prototyp (`#credit` i menyn i v1) länkar i ny flik (`target="_blank" rel="noopener"`) till Loggen-inlägget `https://h0bb3.github.io/log/2026/12/24/two-games-i-dont-understand.html`.
 - Flight log är spelarens egen lista och skickas ingenstans. Ingen telemetri ska läggas till.
-- Pages läser roten på main. Det finns inget byggsteg här.
+
+## Publicering
+
+Tobias beslutade den 26 december 2026 att arbetaren publicerar testade ändringar i Wreckwright v1 utan att fråga på nytt. Slå ihop ändringen med `main`, pusha till GitHub och kontrollera den publicerade sidan. GitHub Pages läser roten på `main` utan byggsteg. Originalet i `v0/` är fortsatt fryst.
