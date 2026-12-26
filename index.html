@@ -146,6 +146,8 @@ button:disabled{cursor:default}
 .spare.open{background:var(--raise);box-shadow:inset 0 0 0 1.5px var(--go)}.spare.open .offer{box-shadow:none;background:none}
 .melt{display:block;width:100%;min-height:44px;text-align:center;color:var(--soft);font-size:15px}
 .swap{padding:0 12px 12px;display:grid;gap:8px}.swap>p{font-size:15.5px}
+.swap [data-boost]{justify-content:space-between;padding-right:10px;text-align:left}
+.swap [data-boost]:disabled .delta{color:inherit}
 .opt{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;padding:6px 10px 6px 6px;border-radius:10px;background:#0e1619;min-height:60px}
 .opt .pic{height:42px}.opt h3{font-size:19px}.opt p{font-size:14.5px;line-height:1.25}
 .opt h3 small{display:inline;font:500 14px Barlow,system-ui,sans-serif}
@@ -813,10 +815,15 @@ function spares(){
 // One ship up close: its three parts, the exact numbers, and swaps.
 function shipView(){
   const {i,open}=arg,c=S.fleet[i],matter=S.sector>1||S.dm>0;
+  function reinforceButton(k){
+    const p=c[k],level=p.l||0,cost=G.reinforceCost(level);
+    const reinforceGain=gainOf({...p,l:level+1},i);
+    return btn(`<span>Reinforce<small>Costs ${cost} dark matter</small></span>${delta(reinforceGain)}`,`data-boost="${k}"${S.dm<cost?' disabled':''}`,'small quiet');
+  }
   view.innerHTML=`<div class="stage near"><div class="turn">${S.fleet.length>1?'<button data-turn="-1" aria-label="Previous ship">‹</button>':''}<h2 class="big">${G.shipName(c)}</h2>${S.fleet.length>1?'<button data-turn="1" aria-label="Next ship">›</button>':''}</div>${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
-   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length,cost=G.reinforceCost(p.l||0);
+   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
-      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}</p>${matter?`<button class="btn small quiet" data-boost="${k}" ${S.dm<cost?'disabled':''}>Reinforce: +20% for ${cost} dark matter</button>`:''}
+      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}</p>${matter?reinforceButton(k):''}
         ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${p.t},${p.l||0}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
@@ -963,8 +970,9 @@ document.addEventListener('keydown',e=>{
   if(!s.hidden){
     if(e.key==='Escape')b=s.querySelector('[data-close]');
   }else if(focus?.isContentEditable||focus?.matches('input,textarea,select'))return;
-  else if(e.key==='Escape'&&['menu','ship','spares'].includes(screen)){
-    b=view.querySelector('[data-back],[data-go="home"]');
+  else if(e.key==='Escape'){
+    if(screen==='weld')b=view.querySelector('[data-go="spares"],[data-go="loot"]');
+    else if(['menu','ship','spares','loot'].includes(screen))b=view.querySelector('[data-back],[data-go="home"]');
   }else if(screen==='ship'&&S.fleet.length>1){
     if(e.key==='ArrowLeft')b=view.querySelector('[data-turn="-1"]');
     if(e.key==='ArrowRight')b=view.querySelector('[data-turn="1"]');
