@@ -944,7 +944,24 @@ function keepFleet(){
   toast(ok?'Copied':'Copy the text in the box');
 }
 
-/* ---------- one listener for all buttons ---------- */
+/* ---------- keyboard and buttons ---------- */
+// Use the buttons so closing a sheet runs its callback and Back keeps the choice.
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.isComposing||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  if(e.key==='Escape'&&e.repeat)return;
+  const s=$('sheet'),focus=document.activeElement;
+  let b;
+  if(!s.hidden){
+    if(e.key==='Escape')b=s.querySelector('[data-close]');
+  }else if(focus?.isContentEditable||focus?.matches('input,textarea,select'))return;
+  else if(e.key==='Escape'&&['menu','ship','spares'].includes(screen)){
+    b=view.querySelector('[data-back],[data-go="home"]');
+  }else if(screen==='ship'&&S.fleet.length>1){
+    if(e.key==='ArrowLeft')b=view.querySelector('[data-turn="-1"]');
+    if(e.key==='ArrowRight')b=view.querySelector('[data-turn="1"]');
+  }
+  if(b){e.preventDefault();b.click();}
+});
 const locked=()=>{if(S.battle&&!S.battle.done){go('battle');return true;}return false;};
 const find=d=>{const [t,l]=d.split(',');return S.spare.findIndex(p=>p.t===t&&(p.l||0)===+l);};
 const origin=e=>`Cut from ${/^The/.test(e.name)?e.name.replace('The','the'):'an '+e.name}`;
