@@ -148,6 +148,7 @@ button:disabled{cursor:default}
 .swap{padding:0 12px 12px;display:grid;gap:8px}.swap>p{font-size:15.5px}
 .opt{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;padding:6px 10px 6px 6px;border-radius:10px;background:#0e1619;min-height:60px}
 .opt .pic{height:42px}.opt h3{font-size:19px}.opt p{font-size:14.5px;line-height:1.25}
+.opt h3 small{display:inline;font:500 14px Barlow,system-ui,sans-serif}
 .turn{display:flex;align-items:center;width:100%}.turn h2{flex:1}
 .turn button{width:44px;height:44px;font-size:28px;text-align:center}
 /* battle */
@@ -796,19 +797,27 @@ function welded(){
     if(!calm)for(let j=0;j<14;j++){const q=document.createElement('i'),a=j/14*6.3+j%3;q.className='spark';q.style.cssText=`left:${x}%;--x:${Math.cos(a)*(50+j*7%60)}px;--y:${Math.sin(a)*(40+j*11%50)}px`;big.append(q);q.onanimationend=()=>q.remove();}}
   setTimeout(()=>{if($('score')){roll($('score'),before,after);if(up)sound.take();}},650);
 }
-const groups=a=>{const m=new Map();for(const p of a){const k=p.t+(p.l||0);m.has(k)?m.get(k).n++:m.set(k,{p,n:1});}return [...m.values()];};
+function rankedSpares(parts,gain){
+  const groups=new Map();
+  for(const p of parts){
+    const key=p.t+(p.l||0),group=groups.get(key);
+    if(group)group.n++;
+    else groups.set(key,{p,n:1,g:gain(p)});
+  }
+  return [...groups.values()].sort((a,b)=>b.g-a.g);
+}
 function spares(){
-  const g=groups(S.spare).map(x=>({...x,g:bestGain(x.p)})).sort((a,b)=>b.g-a.g),g0=g[0]?.p;
+  const g=rankedSpares(S.spare,bestGain),g0=g[0]?.p;
   view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${p.t},${p.l||0}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${p.t},${p.l||0}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}<div class="foot">${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
 }
 // One ship up close: its three parts, the exact numbers, and swaps.
 function shipView(){
   const {i,open}=arg,c=S.fleet[i],matter=S.sector>1||S.dm>0;
   view.innerHTML=`<div class="stage near"><div class="turn">${S.fleet.length>1?'<button data-turn="-1" aria-label="Previous ship">‹</button>':''}<h2 class="big">${G.shipName(c)}</h2>${S.fleet.length>1?'<button data-turn="1" aria-label="Next ship">›</button>':''}</div>${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
-   <div class="offers">${KEYS.map(k=>{const p=c[k],n=S.spare.filter(x=>x.t[0]===k).length,cost=G.reinforceCost(p.l||0);
+   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length,cost=G.reinforceCost(p.l||0);
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
       ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}</p>${matter?`<button class="btn small quiet" data-boost="${k}" ${S.dm<cost?'disabled':''}>Reinforce: +20% for ${cost} dark matter</button>`:''}
-        ${groups(S.spare.filter(x=>x.t[0]===k)).map(x=>`<button class="opt" data-use="${x.p.t},${x.p.l||0}">${pic(x.p.t)}<span><h3>${PARTS[x.p.t].name}${lv(x.p)}</h3><p>${PARTS[x.p.t].say}</p></span>${delta(gainOf(x.p,i))}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
+        ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${p.t},${p.l||0}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
 
