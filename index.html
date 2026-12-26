@@ -605,9 +605,79 @@ function fresh(log=[]){
   const now=Date.now();
   return {v:2,rev:0,started:now,intro:0,sector:1,node:0,dm:0,fleet:[crew(0)],spare:[],hold:[],lastRaid:now,raids:0,seed:Math.random()*2**31|0,battle:null,muted:false,seen:{},log};
 }
-const shipOk=c=>c&&KEYS.every(k=>PARTS[c[k]?.t]);
-const old=s=>s&&s.v===1&&Array.isArray(s.fleet)&&s.fleet.length===10&&s.fleet.every(shipOk)&&Array.isArray(s.hold)&&Array.isArray(s.spare);
-const valid=s=>s&&s.v===2&&Array.isArray(s.fleet)&&s.fleet.length>0&&s.fleet.every(shipOk)&&Array.isArray(s.hold)&&Array.isArray(s.spare)&&Number.isInteger(s.sector)&&s.sector>=1&&Number.isInteger(s.node)&&s.node>=0&&s.node<4;
+const old=s=>s&&s.v===1&&Array.isArray(s.fleet)&&s.fleet.length===10&&Array.isArray(s.hold);
+const valid=s=>s&&s.v===2&&Array.isArray(s.fleet)&&s.fleet.length>0&&Array.isArray(s.hold);
+const int=(n,min=0,max=1e9)=>Number.isInteger(n)&&n>=min&&n<=max;
+const enemyOk=e=>Array.isArray(e)&&e.length===2&&(e[0]===0?(e[1]===0||e[1]===1):int(e[0],1,1000)&&int(e[1],0,3));
+function cleanPart(p,slot){
+  if(!p||typeof p!=='object'||typeof p.t!=='string'||!Object.hasOwn(PARTS,p.t)||(slot&&p.t[0]!==slot))return null;
+  const l=p.l===undefined?0:p.l;
+  if(!int(l,0,999)||(p.from!==undefined&&typeof p.from!=='string'))return null;
+  return p.from!==undefined?{t:p.t,l,from:p.from}:{t:p.t,l};
+}
+function cleanHold(h){
+  if(!h||typeof h!=='object'||!enemyOk(h.e))return null;
+  const e=[h.e[0],h.e[1]];
+  if(h.k==='cut'){
+    if(!Array.isArray(h.o)||!h.o.length||(h.title!==undefined&&typeof h.title!=='string'))return null;
+    const o=h.o.map(p=>cleanPart(p));if(o.some(p=>!p))return null;
+    return h.title!==undefined?{k:'cut',e,o,title:h.title}:{k:'cut',e,o};
+  }
+  if(h.k==='hole')return int(h.dm)?{k:'hole',e,dm:h.dm}:null;
+  if(h.k==='fled')return {k:'fled',e};
+  return null;
+}
+function cleanBattle(B){
+  if(B==null)return null;
+  if(typeof B!=='object'||!B.done||!enemyOk(B.e)||!B.b||typeof B.b!=='object')return null;
+  const b=B.b;
+  if(!['cut','hole','fled'].includes(b.end)||!Number.isFinite(b.shield)||b.shield<0||!Number.isFinite(b.hull)||!int(b.n,0,99))return null;
+  if(!Array.isArray(b.strings)||!b.strings.every(Number.isFinite))return null;
+  const out={e:[B.e[0],B.e[1]],b:{e:null,shield:b.shield,strings:[...b.strings],hull:b.hull,down:Boolean(b.down),n:b.n,end:b.end},done:true};
+  if(B.won!==undefined){if(!int(B.won,1,1000))return null;out.won=B.won;}
+  if(b.end==='cut'){
+    if(!Array.isArray(B.offer)||!B.offer.length)return null;
+    const offer=B.offer.map(p=>cleanPart(p));if(offer.some(p=>!p))return null;
+    out.offer=offer;
+  }else if(b.end==='hole'){
+    if(!int(B.dm))return null;
+    out.dm=B.dm;
+  }
+  return out;
+}
+function cleanLog(a){
+  if(!Array.isArray(a))return null;
+  const out=[];
+  for(const v of a.slice(-200)){
+    if(!v||typeof v!=='object'||!Number.isFinite(v.a)||!Number.isFinite(v.b))return null;
+    const n=k=>{const x=v[k]===undefined?0:v[k];return int(x)?x:null;};
+    const w=n('w'),f=n('f'),c=n('c'),p=n('p');
+    if(w===null||f===null||c===null||p===null)return null;
+    out.push({a:v.a,b:v.b,w,f,c,p});
+  }
+  return out;
+}
+function cleanPaste(raw){
+  if(!raw||typeof raw!=='object')return null;
+  const s=valid(raw)?raw:old(raw)?convert(raw):null;
+  if(!s||!int(s.intro,0,2)||!int(s.sector,1,1000)||!int(s.node,0,3)||!int(s.dm)||!Array.isArray(s.spare)||!s.fleet.length||s.fleet.length>10)return null;
+  const fleet=[],ids=new Set();
+  for(const c of s.fleet){
+    if(!c||typeof c!=='object'||!int(c.id,0,99)||ids.has(c.id))return null;
+    ids.add(c.id);
+    const won=c.won===undefined?0:c.won;if(!int(won))return null;
+    const sp=cleanPart(c.s,'s'),mp=cleanPart(c.m,'m'),bp=cleanPart(c.b,'b');
+    if(!sp||!mp||!bp)return null;
+    fleet.push(c.won!==undefined?{id:c.id,s:sp,m:mp,b:bp,won}:{id:c.id,s:sp,m:mp,b:bp});
+  }
+  const spare=s.spare.map(p=>cleanPart(p));if(spare.some(p=>!p))return null;
+  const hold=s.hold.map(cleanHold);if(hold.some(h=>!h))return null;
+  const battle=s.battle==null?null:cleanBattle(s.battle);if(s.battle!=null&&!battle)return null;
+  const log=s.log===undefined?[]:cleanLog(s.log);if(!log)return null;
+  const seen={};if(s.seen&&typeof s.seen==='object')for(const k of ['raids','order','system','ten','rounds','shield','took','welds'])if(int(s.seen[k])||typeof s.seen[k]==='boolean')seen[k]=s.seen[k];
+  const now=Date.now();
+  return {v:2,rev:int(s.rev)?s.rev:0,started:Number.isFinite(s.started)?s.started:now,intro:s.intro,sector:s.sector,node:s.node,dm:s.dm,fleet,spare,hold,lastRaid:Number.isFinite(s.lastRaid)?s.lastRaid:now,raids:int(s.raids)?s.raids:0,seed:Number.isFinite(s.seed)?s.seed|0:Math.random()*2**31|0,battle,muted:Boolean(s.muted),seen,log};
+}
 const convert=s=>({...s,v:2,intro:2,battle:null,seen:{raids:1,order:1,system:1,ten:1}});
 const read=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 function parse(t){try{t=String(t);const s=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));return valid(s)||old(s)?s:null;}catch{return null;}}
@@ -667,7 +737,7 @@ const at=k=>{const [x,y,w,h]=LAYOUT.pos[k];return `left:${x}%;top:${y}%;width:${
 const slices=(codes,lit=-1)=>codes.map((c,k)=>`<img src="${file(c+'.webp')}" alt="" draggable="false" ${k===lit?'class="new"':''} style="${at(k)}">`).join('');
 const ship=(c,extra='',lit=-1)=>`<div class="ship ${extra} ${lit<0?'':'has'}">${slices(KEYS.map(k=>ART[c[k].t]),lit)}</div>`;
 const foe=(e,extra='')=>`<div class="ship flip ${extra}">${slices([0,1,2].map(k=>`${e.rank}${e.f}${k}`))}</div>`;
-const lv=p=>p.l?` <span class="lv">+${p.l}</span>`:'';
+const lv=p=>+p.l>0?` <span class="lv">+${+p.l|0}</span>`:'';
 const pic=t=>`<div class="pic"><img src="${file(ART[t]+'.webp')}" alt="" draggable="false"></div>`;
 const kind=t=>`${S.sector>1?G.FLEETS[PARTS[t].f]+' ':''}${SLOT[t[0]].toLowerCase()}`;
 const delta=(n,on='damage')=>`<span class="delta ${n>0?'up':n<0?'down':''}">${n>0?`+${num(n)}`:n<0?`−${num(-n)}`:'±0'}<small>${on}</small></span>`;
@@ -881,7 +951,7 @@ function shipView(){
   const [warning,hint]=many?shipWarning(i):[],info=[];
   if(many)info.push(`#${i+1} of ${S.fleet.length}`);
   if(warning)info.push(`<b class="down">${warning}</b>`);
-  if(c.won>0)info.push(`${count(+c.won,'battle')} won`);
+  if(c.won>0)info.push(`${count(+c.won|0,'battle')} won`);
   function reinforceButton(k){
     const p=c[k],level=p.l||0,cost=G.reinforceCost(level);
     const reinforceGain=gainOf({...p,l:level+1},i);
@@ -894,7 +964,7 @@ function shipView(){
    </div>${hint?`<small>${hint}</small>`:''}${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
    <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
-      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
+      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${+p.l>0?` +${(+p.l|0)*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
         ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${spareKey(p)}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
@@ -1015,22 +1085,23 @@ function result(again=false){
 const pause=()=>screen==='menu'?arg:['weld','loot','ship','spares'].includes(screen)?{back:[screen,arg]}:null;
 function menu(){
   const first=parse(read(FIRST)),before=parse(read(BACKUP));
-  const keep=`<div class="keep"><p>${KEEPS?'Copy your fleet to continue on another device, or paste one here.':'This copy forgets everything when it closes. Copy your fleet and paste it here next time.'}</p>${btn('Copy my fleet','data-keep','quiet')}<label for="code">Paste a fleet</label><textarea id="code" rows="2" spellcheck="false" autocomplete="off"></textarea>${btn('Use this fleet','data-load','quiet')}</div>`;
+  const keep=`<div class="keep"><p>${KEEPS?'Copy your fleet to continue on another device, or paste one here. On a new device, win the first two fights, then open Menu.':'This copy forgets everything when it closes. Copy your fleet and paste it here next time.'}</p>${btn('Copy my fleet','data-keep','quiet')}<label for="code">Paste a fleet</label><textarea id="code" rows="2" spellcheck="false" autocomplete="off"></textarea>${btn('Use this fleet','data-load','quiet')}</div>`;
   view.innerHTML=`<h2 class="big">Menu</h2><div class="list">
    ${btn(S.muted?'Turn sound on':'Turn sound off','data-mute','quiet')}
    ${old(first)&&(first.node||first.sector>1||first.spare.length||first.log?.some(v=>v.w||v.f))?btn('Play my fleet from the first version','data-first','quiet'):''}
    ${valid(before)?btn('Go back to the fleet I had before','data-before','quiet'):''}
    ${btn('Start over from the first minute','data-over','quiet')}</div>
    ${KEEPS?`<details class="log transfer"><summary>Transfer fleet</summary>${keep}</details>`:keep}
-   <details class="log"><summary>Flight log</summary><table><thead><tr><th>Visit</th><th>Min</th><th>Parts</th><th>Welds</th><th>Fights</th></tr></thead><tbody>${[...S.log].reverse().slice(0,30).map(v=>`<tr><td>${new Date(v.a).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${Math.max(1,Math.round((v.b-v.a)/60e3))}</td><td>${v.p}</td><td>${v.w}</td><td>${v.f}</td></tr>`).join('')}</tbody></table></details>
+   <details class="log"><summary>Flight log</summary><table><thead><tr><th>Visit</th><th>Min</th><th>Parts</th><th>Welds</th><th>Fights</th></tr></thead><tbody>${[...S.log].reverse().slice(0,30).map(v=>`<tr><td>${new Date(v.a).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${Math.max(1,Math.round((v.b-v.a)/60e3))}</td><td>${+v.p|0}</td><td>${+v.w|0}</td><td>${+v.f|0}</td></tr>`).join('')}</tbody></table></details>
    <p class="soft" id="credit"><a href="https://h0bb3.github.io/log/2026/12/24/two-games-i-dont-understand.html" target="_blank" rel="noopener">Prototype made by AI agents.</a></p>
    <div class="foot">${btn('Back',arg?.back?'data-back':'data-go="home"')}</div>`;
 }
-const hasLog=a=>Array.isArray(a)&&a.length&&a.every(v=>v&&Number.isFinite(v.a)&&Number.isFinite(v.b));
+const sig=s=>JSON.stringify([s.intro,s.sector,s.node,s.dm,s.fleet,s.spare,s.hold,s.battle]);
 function swapFleet(s){
   const now=JSON.stringify(S),rev=S.rev||0,log=S.log;
-  try{localStorage.setItem(BACKUP,now);}catch{}
-  s.rev=rev;if(!hasLog(s.log))s.log=log;if(!s.seen||typeof s.seen!=='object')s.seen={};if(!Number.isFinite(s.dm))s.dm=0;
+  if(sig(S)!==sig(s))try{localStorage.setItem(BACKUP,now);}catch{}
+  s.rev=rev;const clean=cleanLog(s.log);s.log=clean?.length?clean:log;
+  if(!s.seen||typeof s.seen!=='object')s.seen={};if(!Number.isFinite(s.dm))s.dm=0;
   s.muted=S.muted;undo=null;S=s;boot();
 }
 async function keepFleet(){
@@ -1089,7 +1160,7 @@ document.addEventListener('click',ev=>{
   else if('first' in d){const f=parse(read(FIRST));if(old(f))swapFleet(convert(f));}
   else if('before' in d){const prev=parse(read(BACKUP));if(valid(prev))swapFleet(prev);}
   else if('keep' in d)keepFleet();
-  else if('load' in d){const s=parse($('code').value);if(s){swapFleet(valid(s)?s:convert(s));toast('Your fleet is here');}else toast('That is not a whole fleet');}
+  else if('load' in d){const s=cleanPaste(parse($('code').value));if(s){swapFleet(s);toast('Your fleet is here');}else toast('That is not a whole fleet');}
 });
 function show(){go(S.battle||S.intro<2?'battle':'home');}
 function boot(){
