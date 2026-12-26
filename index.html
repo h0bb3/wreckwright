@@ -107,9 +107,11 @@ button:disabled{cursor:default}
 .card.mute{opacity:.42}
 /* stage: one ship in the middle of the screen */
 .stage{flex:1 0 auto!important;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;margin:0 -16px;padding:8px 16px 16px;background:radial-gradient(90% 60% at 50% 42%,#233640,#0a1012)}
-.stage.near{flex:none!important;padding-top:0}
+.stage.near{flex:0 1 auto!important;min-height:182px;padding:0 16px 10px}
 .stage h3{font-size:25px}
 .stage>.ship{max-width:400px;margin:10px 0}
+/* On a long ship card, shrink the picture before the list starts scrolling. */
+.near>.ship{width:auto;height:calc(min(100vw - 32px,400px)/var(--ratio));margin:4px 0}
 .score{margin-top:14px;font:700 64px/1 var(--cond);font-variant-numeric:tabular-nums}
 .score small{font:500 16px/1.4 Barlow}
 .score.up span{color:var(--good)}.score.down span{color:var(--bad)}
@@ -151,7 +153,9 @@ button:disabled{cursor:default}
 .opt{display:grid;grid-template-columns:64px 1fr auto;gap:10px;align-items:center;padding:6px 10px 6px 6px;border-radius:10px;background:#0e1619;min-height:60px}
 .opt .pic{height:42px}.opt h3{font-size:19px}.opt p{font-size:14.5px;line-height:1.25}
 .opt h3 small{display:inline;font:500 14px Barlow,system-ui,sans-serif}
-.turn{display:flex;align-items:center;width:100%}.turn h2{flex:1}
+.turn{display:flex;align-items:center;width:100%}.turn>div{flex:1}
+.turn p{font-size:15px;margin-top:3px;text-wrap:balance}
+.origin{margin-top:3px;overflow-wrap:anywhere}
 .turn button{width:44px;height:44px;font-size:28px;text-align:center}
 /* battle */
 .s-battle.s-battle{padding:0 16px}
@@ -196,6 +200,7 @@ button:disabled{cursor:default}
 .away{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}.away i{font:700 30px var(--cond);color:var(--go)}
 #toast{position:fixed;left:50%;top:54px;transform:translate(-50%,-14px);width:max-content;max-width:92vw;background:var(--ink);color:#0a1012;border-radius:10px;padding:9px 16px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+#app:has(.s-ship)~#toast{top:132px}
 @media(max-height:640px){.target .ship{width:46%}.line:not(.r2){height:96px}.line:not(.r2) .card{height:96px}.card .up90{width:76px;margin-left:-38px}.pitch{font-size:27px;padding-bottom:6px}.btn.pulse{min-height:54px}}
 @media(max-width:359px){.onto{grid-template-columns:96px 1fr auto}.offer{grid-template-columns:64px 1fr auto}.goal p{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}.pulse{animation:none;outline:3px solid #ffd9ae}}
@@ -687,7 +692,7 @@ function line(el,ids,{can=()=>[],jam=false,tap,change}){
 let screen='',arg=null,stage=null,tick;
 const SCREENS={home,battle,loot,weld,welded,join,won,ship:shipView,spares,menu};
 function go(name,a=null,keep=false){
-  if(screen==='ship'&&name!=='ship')$('toast').classList.remove('on');
+  if(screen==='ship'&&(name!=='ship'||a.i!==arg.i))$('toast').classList.remove('on');
   stage?.stop();stage=null;screen=name;arg=a;view.className='s-'+name;view.onclick=null;
   SCREENS[name]();if(screen!==name)return;chrome();
   if(!keep){view.scrollTo(0,0);if(navigator.userActivation?.hasBeenActive!==false)view.focus({preventScroll:true});}
@@ -723,7 +728,7 @@ function home(){
    ${raiding()?`<section class="raid"><i id="fill"></i><p><b>Raiding while you are away</b><span id="next"></span></p></section>`:''}
    <div class="foot">${btn(x.text,x.data,'pulse')}${x.text!=='Attack'?btn('Attack anyway','data-fight','quiet'):S.hold.length?btn(S.hold.length>1?`Open ${S.hold.length} wrecks`:'Open the wreck','data-go="loot"','quiet'):''}${S.spare.length&&!x.data.includes('spares')?btn(`Spare parts (${S.spare.length})`,'data-go="spares"','quiet'):''}</div>`;
   const ids=S.fleet.map((_,i)=>i);
-  line($('line'),ids,{can:()=>ids.length>5?[]:firing({line:ids,b:{n:1}},e),jam:e.rule===0&&ids.length<=5,tap:i=>go('ship',{i}),change:()=>{const f0=force(S.fleet);S.fleet=ids.map(i=>S.fleet[i]);S.seen.order=1;visit('w');save();const f1=force(S.fleet);go('home',null,true);roll($('force'),f0,f1,400);if(Math.round(f1)!==Math.round(f0))$('force').closest('.cap').insertAdjacentHTML('beforeend',`<i class="float ${f1>f0?'up':'down'}">${f1>f0?'+':'−'}${num(Math.abs(f1-f0))}</i>`);}});
+  line($('line'),ids,{can:()=>ids.length>5?[]:fleetFiring(ids,e),jam:e.rule===0&&ids.length<=5,tap:i=>go('ship',{i}),change:()=>{const f0=force(S.fleet);S.fleet=ids.map(i=>S.fleet[i]);S.seen.order=1;visit('w');save();const f1=force(S.fleet);go('home',null,true);roll($('force'),f0,f1,400);if(Math.round(f1)!==Math.round(f0))$('force').closest('.cap').insertAdjacentHTML('beforeend',`<i class="float ${f1>f0?'up':'down'}">${f1>f0?'+':'−'}${num(Math.abs(f1-f0))}</i>`);}});
   timer();
   if(raiding()&&!S.seen.raids){S.seen.raids=1;save();const w=G.enemy(...prey());
     sheet(`<div class="away">${ship(S.fleet[0])}<i>→</i>${foe(w)}</div><h2>Your fleet works while you are away</h2><p>Close the game, and your ships keep raiding. Come back to open the wrecks they bring home.</p>`,'Got it');}
@@ -813,18 +818,48 @@ function spares(){
   const g=rankedSpares(S.spare,bestGain),g0=g[0]?.p;
   view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${p.t},${p.l||0}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${p.t},${p.l||0}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}<div class="foot">${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
 }
+// Preview the order as at home: a Tidal engine can fire in round two.
+const fleetFiring=(line,e)=>firing({line,b:{n:1}},e);
+function shipWarning(i){
+  const e=front();
+  // With more than five ships, warn only if every draw containing i is silent.
+  // Omit ships in order to try each possible line just once.
+  function canFire(line,start=0){
+    if(line.length<=5)return fleetFiring(line,e)[line.indexOf(i)];
+    return line.some((id,j)=>j>=start&&id!==i&&canFire(line.toSpliced(j,1),j));
+  }
+  if(canFire(S.fleet.map((_,j)=>j)))return '';
+  return e.rule===0&&i===0?'Jammed':'Silent';
+}
+function originNote(p){
+  if(!p.from)return '';
+  // Early saves used "an" for every fleet. Leave the saved text untouched.
+  const text=esc(p.from).replace(/^Cut from an (Copper|Glass) /,'Cut from a $1 ');
+  return `<small class="origin">${text}</small>`;
+}
 // One ship up close: its three parts, the exact numbers, and swaps.
 function shipView(){
-  const {i,open}=arg,c=S.fleet[i],matter=S.sector>1||S.dm>0;
+  const {i,open}=arg,c=S.fleet[i],many=S.fleet.length>1,matter=S.sector>1||S.dm>0;
+  const info=[];
+  if(many){
+    info.push(`#${i+1} of ${S.fleet.length}`);
+    const warning=shipWarning(i);
+    if(warning)info.push(`<b class="down">${warning}</b>`);
+  }
+  if(c.won>0)info.push(`${count(+c.won,'battle')} won`);
   function reinforceButton(k){
     const p=c[k],level=p.l||0,cost=G.reinforceCost(level);
     const reinforceGain=gainOf({...p,l:level+1},i);
     return btn(`<span>Reinforce<small>Costs ${cost} dark matter</small></span>${delta(reinforceGain)}`,`data-boost="${k}"${S.dm<cost?' disabled':''}`,'small quiet');
   }
-  view.innerHTML=`<div class="stage near"><div class="turn">${S.fleet.length>1?'<button data-turn="-1" aria-label="Previous ship">‹</button>':''}<h2 class="big">${G.shipName(c)}</h2>${S.fleet.length>1?'<button data-turn="1" aria-label="Next ship">›</button>':''}</div>${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
+  view.innerHTML=`<div class="stage near"><div class="turn">
+     ${many?'<button data-turn="-1" aria-label="Previous ship">‹</button>':''}
+     <div><h2 class="big">${G.shipName(c)}</h2>${info.length?`<p class="soft">${info.join(' · ')}</p>`:''}</div>
+     ${many?'<button data-turn="1" aria-label="Next ship">›</button>':''}
+   </div>${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
    <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
-      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}</p>${matter?reinforceButton(k):''}
+      ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
         ${rankedSpares(parts,p=>gainOf(p,i)).map(({p,n,g})=>`<button class="opt" data-use="${p.t},${p.l||0}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
    <div class="foot">${btn('Back','data-go="home"')}</div>`;
 }
@@ -982,7 +1017,7 @@ document.addEventListener('keydown',e=>{
 });
 const locked=()=>{if(S.battle&&!S.battle.done){go('battle');return true;}return false;};
 const find=d=>{const [t,l]=d.split(',');return S.spare.findIndex(p=>p.t===t&&(p.l||0)===+l);};
-const origin=e=>`Cut from ${/^The/.test(e.name)?e.name.replace('The','the'):'an '+e.name}`;
+const origin=e=>`Cut from ${/^The /.test(e.name)?e.name.replace('The','the'):(/^[AEIOU]/.test(e.name)?'an ':'a ')+e.name}`;
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b||b.disabled||!S||$('app').inert)return;const d=b.dataset;
   if(d.go){if(d.go==='home'&&S.battle?.done)S.battle=null;go(d.go,d.go==='menu'?pause():null);}
