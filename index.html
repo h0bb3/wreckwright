@@ -107,7 +107,8 @@ button:disabled{cursor:default}
 .card.mute{opacity:.42}
 /* stage: one ship in the middle of the screen */
 .stage{flex:1 0 auto!important;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;margin:0 -16px;padding:8px 16px 16px;background:radial-gradient(90% 60% at 50% 42%,#233640,#0a1012)}
-.stage.near{flex:0 1 auto!important;min-height:182px;padding:0 16px 10px}
+.stage.near{flex:0 1 auto!important;min-height:182px;padding:5px 16px 10px}
+.near>small{margin-top:-4px;text-wrap:balance}
 .stage h3{font-size:25px}
 .stage>.ship{max-width:400px;margin:10px 0}
 /* On a long ship card, shrink the picture before the list starts scrolling. */
@@ -155,6 +156,7 @@ button:disabled{cursor:default}
 .opt h3 small{display:inline;font:500 14px Barlow,system-ui,sans-serif}
 .turn{display:flex;align-items:center;width:100%}.turn>div{flex:1}
 .turn p{font-size:15px;margin-top:3px;text-wrap:balance}
+.s-ship .offer p{text-wrap:pretty}
 .origin{margin-top:3px;overflow-wrap:anywhere}
 .turn button{width:44px;height:44px;font-size:28px;text-align:center}
 /* battle */
@@ -200,7 +202,7 @@ button:disabled{cursor:default}
 .away{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:center}.away i{font:700 30px var(--cond);color:var(--go)}
 #toast{position:fixed;left:50%;top:54px;transform:translate(-50%,-14px);width:max-content;max-width:92vw;background:var(--ink);color:#0a1012;border-radius:10px;padding:9px 16px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:9}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#app:has(.s-ship)~#toast{top:132px}
+#app:has(.s-ship)~#toast{top:150px}
 @media(max-height:640px){.target .ship{width:46%}.line:not(.r2){height:96px}.line:not(.r2) .card{height:96px}.card .up90{width:76px;margin-left:-38px}.pitch{font-size:27px;padding-bottom:6px}.btn.pulse{min-height:54px}}
 @media(max-width:359px){.onto{grid-template-columns:96px 1fr auto}.offer{grid-template-columns:64px 1fr auto}.goal p{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}.pulse{animation:none;outline:3px solid #ffd9ae}}
@@ -828,8 +830,9 @@ function shipWarning(i){
     if(line.length<=5)return fleetFiring(line,e)[line.indexOf(i)];
     return line.some((id,j)=>j>=start&&id!==i&&canFire(line.toSpliced(j,1),j));
   }
-  if(canFire(S.fleet.map((_,j)=>j)))return '';
-  return e.rule===0&&i===0?'Jammed':'Silent';
+  if(canFire(S.fleet.map((_,j)=>j)))return [];
+  if(e.rule===0&&i===0)return ['Jammed','The enemy blocks #1. Put another ship first.'];
+  return ['Silent',S.fleet[i].s.t==='s3'?'Move it behind a ship that fires.':'Another ship must fire glass guns.'];
 }
 function originNote(p){
   if(!p.from)return '';
@@ -840,12 +843,9 @@ function originNote(p){
 // One ship up close: its three parts, the exact numbers, and swaps.
 function shipView(){
   const {i,open}=arg,c=S.fleet[i],many=S.fleet.length>1,matter=S.sector>1||S.dm>0;
-  const info=[];
-  if(many){
-    info.push(`#${i+1} of ${S.fleet.length}`);
-    const warning=shipWarning(i);
-    if(warning)info.push(`<b class="down">${warning}</b>`);
-  }
+  const [warning,hint]=many?shipWarning(i):[],info=[];
+  if(many)info.push(`#${i+1} of ${S.fleet.length}`);
+  if(warning)info.push(`<b class="down">${warning}</b>`);
   if(c.won>0)info.push(`${count(+c.won,'battle')} won`);
   function reinforceButton(k){
     const p=c[k],level=p.l||0,cost=G.reinforceCost(level);
@@ -856,7 +856,7 @@ function shipView(){
      ${many?'<button data-turn="-1" aria-label="Previous ship">‹</button>':''}
      <div><h2 class="big">${G.shipName(c)}</h2>${info.length?`<p class="soft">${info.join(' · ')}</p>`:''}</div>
      ${many?'<button data-turn="1" aria-label="Next ship">›</button>':''}
-   </div>${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
+   </div>${hint?`<small>${hint}</small>`:''}${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
    <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span><em>${n?`${n} spare`:''}</em></button>
       ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${p.l?` +${p.l*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
