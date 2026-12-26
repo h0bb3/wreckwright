@@ -191,10 +191,12 @@ button:disabled{cursor:default}
 /* menu, sheets */
 .list{display:grid;gap:10px;margin:16px 0}
 .log{margin:8px 0 16px}.log summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--soft)}
+.transfer{margin:8px 0 0}.transfer[open]{margin-bottom:12px}.transfer+.log{margin-top:0}
 .log table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
 .log td,.log th{text-align:right;padding:6px 0;border-top:1px solid var(--line);font-weight:500}
 .log td:first-child,.log th:first-child{text-align:left}
-.keep{display:grid;gap:8px}.keep textarea{width:100%;font:16px/1.35 ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.keep{display:grid;gap:8px}.transfer .keep{padding-top:4px}.transfer .keep p,.keep label{font-size:15px;color:var(--soft)}.keep label{margin-top:4px}
+.keep textarea{width:100%;font:16px/1.35 ui-monospace,monospace;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical;overflow-wrap:anywhere}
 #credit a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--go);text-underline-offset:.2em;text-decoration-thickness:1.5px;display:inline-block;padding:11px 0}
 #credit a:hover,#credit a:active{color:var(--go)}
 #sheet{position:fixed;inset:0;z-index:8;background:#05090ad0;display:grid;place-items:end center;padding:12px}
@@ -603,8 +605,9 @@ function fresh(log=[]){
   const now=Date.now();
   return {v:2,rev:0,started:now,intro:0,sector:1,node:0,dm:0,fleet:[crew(0)],spare:[],hold:[],lastRaid:now,raids:0,seed:Math.random()*2**31|0,battle:null,muted:false,seen:{},log};
 }
-const old=s=>s&&s.v===1&&Array.isArray(s.fleet)&&s.fleet.length===10&&Array.isArray(s.hold);
-const valid=s=>s&&s.v===2&&Array.isArray(s.fleet)&&s.fleet.length>0&&Array.isArray(s.hold);
+const shipOk=c=>c&&KEYS.every(k=>PARTS[c[k]?.t]);
+const old=s=>s&&s.v===1&&Array.isArray(s.fleet)&&s.fleet.length===10&&s.fleet.every(shipOk)&&Array.isArray(s.hold)&&Array.isArray(s.spare);
+const valid=s=>s&&s.v===2&&Array.isArray(s.fleet)&&s.fleet.length>0&&s.fleet.every(shipOk)&&Array.isArray(s.hold)&&Array.isArray(s.spare)&&Number.isInteger(s.sector)&&s.sector>=1&&Number.isInteger(s.node)&&s.node>=0&&s.node<4;
 const convert=s=>({...s,v:2,intro:2,battle:null,seen:{raids:1,order:1,system:1,ten:1}});
 const read=k=>{try{return localStorage.getItem(k);}catch{return null;}};
 function parse(t){try{t=String(t);const s=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));return valid(s)||old(s)?s:null;}catch{return null;}}
@@ -1012,19 +1015,31 @@ function result(again=false){
 const pause=()=>screen==='menu'?arg:['weld','loot','ship','spares'].includes(screen)?{back:[screen,arg]}:null;
 function menu(){
   const first=parse(read(FIRST)),before=parse(read(BACKUP));
+  const keep=`<div class="keep"><p>${KEEPS?'Copy your fleet to continue on another device, or paste one here.':'This copy forgets everything when it closes. Copy your fleet and paste it here next time.'}</p>${btn('Copy my fleet','data-keep','quiet')}<label for="code">Paste a fleet</label><textarea id="code" rows="2" spellcheck="false" autocomplete="off"></textarea>${btn('Use this fleet','data-load','quiet')}</div>`;
   view.innerHTML=`<h2 class="big">Menu</h2><div class="list">
    ${btn(S.muted?'Turn sound on':'Turn sound off','data-mute','quiet')}
    ${old(first)&&(first.node||first.sector>1||first.spare.length||first.log?.some(v=>v.w||v.f))?btn('Play my fleet from the first version','data-first','quiet'):''}
    ${valid(before)?btn('Go back to the fleet I had before','data-before','quiet'):''}
    ${btn('Start over from the first minute','data-over','quiet')}</div>
-   ${KEEPS?'':`<div class="keep"><p>This copy forgets everything when it closes. Copy your fleet and paste it here next time.</p>${btn('Copy my fleet','data-keep','quiet')}<label for="code">Paste a fleet</label><textarea id="code" rows="2" spellcheck="false" autocomplete="off"></textarea>${btn('Use this fleet','data-load','quiet')}</div>`}
+   ${KEEPS?`<details class="log transfer"><summary>Transfer fleet</summary>${keep}</details>`:keep}
    <details class="log"><summary>Flight log</summary><table><thead><tr><th>Visit</th><th>Min</th><th>Parts</th><th>Welds</th><th>Fights</th></tr></thead><tbody>${[...S.log].reverse().slice(0,30).map(v=>`<tr><td>${new Date(v.a).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</td><td>${Math.max(1,Math.round((v.b-v.a)/60e3))}</td><td>${v.p}</td><td>${v.w}</td><td>${v.f}</td></tr>`).join('')}</tbody></table></details>
    <p class="soft" id="credit"><a href="https://h0bb3.github.io/log/2026/12/24/two-games-i-dont-understand.html" target="_blank" rel="noopener">Prototype made by AI agents.</a></p>
    <div class="foot">${btn('Back',arg?.back?'data-back':'data-go="home"')}</div>`;
 }
-function swapFleet(s){const now=JSON.stringify(S),rev=S.rev,log=S.log;try{localStorage.setItem(BACKUP,now);}catch{}s.rev=rev;s.log=log;s.muted=S.muted;S=s;boot();}
-function keepFleet(){
-  const t=$('code');t.value='Wreckwright fleet: '+JSON.stringify(S);t.focus();t.select();let ok=false;try{ok=document.execCommand('copy');}catch{}
+const hasLog=a=>Array.isArray(a)&&a.length&&a.every(v=>v&&Number.isFinite(v.a)&&Number.isFinite(v.b));
+function swapFleet(s){
+  const now=JSON.stringify(S),rev=S.rev||0,log=S.log;
+  try{localStorage.setItem(BACKUP,now);}catch{}
+  s.rev=rev;if(!hasLog(s.log))s.log=log;if(!s.seen||typeof s.seen!=='object')s.seen={};if(!Number.isFinite(s.dm))s.dm=0;
+  s.muted=S.muted;undo=null;S=s;boot();
+}
+async function keepFleet(){
+  const text='Wreckwright fleet: '+JSON.stringify(S);
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);toast('Copied');return;}
+  }catch{}
+  const t=$('code');if(!t)return;
+  t.value=text;t.focus();t.select();let ok=false;try{ok=document.execCommand('copy');}catch{}
   toast(ok?'Copied':'Copy the text in the box');
 }
 
@@ -1071,10 +1086,10 @@ document.addEventListener('click',ev=>{
   else if('leave' in d){if(busy)return;S.battle=null;save();go('home');}
   else if('mute' in d){S.muted=!S.muted;sound.off=S.muted;save();b.textContent=S.muted?'Turn sound on':'Turn sound off';}
   else if('over' in d){if(b.dataset.over!=='sure'){b.dataset.over='sure';b.textContent='Sure? Tap again to start over';return;}swapFleet(fresh());}
-  else if('first' in d)swapFleet(convert(parse(read(FIRST))));
-  else if('before' in d)swapFleet(parse(read(BACKUP)));
+  else if('first' in d){const f=parse(read(FIRST));if(old(f))swapFleet(convert(f));}
+  else if('before' in d){const prev=parse(read(BACKUP));if(valid(prev))swapFleet(prev);}
   else if('keep' in d)keepFleet();
-  else if('load' in d){const s=parse($('code').value);if(s){S=valid(s)?s:convert(s);boot();toast('Your fleet is here');}else toast('That is not a whole fleet');}
+  else if('load' in d){const s=parse($('code').value);if(s){swapFleet(valid(s)?s:convert(s));toast('Your fleet is here');}else toast('That is not a whole fleet');}
 });
 function show(){go(S.battle||S.intro<2?'battle':'home');}
 function boot(){
