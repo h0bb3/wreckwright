@@ -165,6 +165,14 @@ button:disabled{cursor:default}
 .s-ship .offer p{text-wrap:pretty}
 .origin{margin-top:3px;overflow-wrap:anywhere}
 .turn button{width:44px;height:44px;font-size:28px;text-align:center}
+.order{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.order .btn{flex-direction:column;gap:0;padding:4px 6px;line-height:1.15}
+.order .delta{display:flex;align-items:baseline;gap:0 4px;justify-content:center;flex-wrap:wrap;font-size:21px}
+/* Let the picture shrink for the warning so the next tap still hits Move. */
+.near:has(+.order){flex-basis:min(60vw,252px)!important}
+@media(min-width:380px){.near:has(+.order){min-height:148px}}
+.order+.offers:has(.open) .offer{padding-block:5px;min-height:78px}
+.order+.offers:has(.open) .swap{gap:6px}
 /* battle */
 .s-battle.s-battle{padding:0 16px}
 .fight{position:relative;margin:0 -16px;flex:1 1 220px!important;min-height:200px}
@@ -1021,6 +1029,11 @@ function spares(){
 }
 // Preview the order as at home: a Tidal engine can fire in round two.
 const fleetFiring=(line,e)=>firing({line,b:{n:1}},e);
+function swappedFleet(i,j){
+  const fleet=S.fleet.slice();
+  [fleet[i],fleet[j]]=[fleet[j],fleet[i]];
+  return fleet;
+}
 function shipWarning(i){
   const e=front();
   // With more than five ships, warn only if every draw containing i is silent.
@@ -1042,13 +1055,20 @@ function originNote(p){
 // One ship up close: its three parts, the exact numbers, and swaps.
 function shipView(){
   const {i,open}=arg,c=S.fleet[i],many=S.fleet.length>1,matter=S.sector>1||S.dm>0;
+  const base=Math.round(force(S.fleet));
   const [warning,hint]=many?shipWarning(i):[],info=[];
   if(many)info.push(`#${i+1} of ${S.fleet.length}`);
   if(warning)info.push(`<b class="down">${warning}</b>`);
   if(c.won>0)info.push(`${count(+c.won|0,'battle')} won`);
+  function moveButton(step){
+    const to=i+step,data=`data-move="${step}"`;
+    if(!S.fleet[to])return btn(step<0?'First in line':'Last in line',data+' disabled','small quiet');
+    const gain=Math.round(force(swappedFleet(i,to)))-base;
+    return btn(`<span>Move to #${to+1}</span>${delta(gain,'fleet damage')}`,data,'small quiet');
+  }
   function reinforceButton(k){
     const p=c[k],level=p.l||0,cost=G.reinforceCost(level);
-    const reinforceGain=gainOf({...p,l:level+1},i);
+    const reinforceGain=gainOf({...p,l:level+1},i,base);
     return btn(`<span>Reinforce<small>Costs ${cost} dark matter</small></span>${delta(reinforceGain)}`,`data-boost="${k}"${S.dm<cost?' disabled':''}`,'small quiet');
   }
   view.innerHTML=`<div class="stage near"><div class="turn">
@@ -1056,7 +1076,8 @@ function shipView(){
      <div><h2 class="big">${G.shipName(c)}</h2>${info.length?`<p class="soft">${info.join(' · ')}</p>`:''}</div>
      ${many?'<button data-turn="1" aria-label="Next ship">›</button>':''}
    </div>${hint?`<small>${hint}</small>`:''}${ship(c,'',open?KEYS.indexOf(open):-1)}</div>
-   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length,ranked=rankedSpares(parts,x=>gainOf(x,i)),top=ranked[0]?.g||0;
+   ${many?`<div class="order" role="group" aria-label="Fleet order">${moveButton(-1)}${moveButton(1)}</div>`:''}
+   <div class="offers">${KEYS.map(k=>{const p=c[k],parts=S.spare.filter(x=>x.t[0]===k),n=parts.length,ranked=rankedSpares(parts,x=>gainOf(x,i,base)),top=ranked[0]?.g||0;
      return `<div class="spare ${open===k?'open':''}"><button class="offer" data-part="${k}" aria-expanded="${open===k}">${pic(p.t)}<span><small>${kind(p.t)}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${top>0?delta(top,`${n} spare`):`<em>${n?`${n} spare`:''}</em>`}</button>
       ${open===k?`<div class="swap"><p>${PARTS[p.t].note}${+p.l>0?` +${(+p.l|0)*20}% for the whole ship.`:''}${originNote(p)}</p>${matter?reinforceButton(k):''}
         ${ranked.map(({p,n,g})=>`<button class="opt" data-use="${spareKey(p)}">${pic(p.t)}<span><h3>${PARTS[p.t].name}${lv(p)}${n>1?`&nbsp;<small>×${n}</small>`:''}</h3><p>${PARTS[p.t].say}</p></span>${delta(g)}</button>`).join('')||'<p class="soft">No spare for this place yet.</p>'}</div>`:''}</div>`;}).join('')}</div>
@@ -1244,6 +1265,13 @@ document.addEventListener('click',ev=>{
   else if('undo' in d){[S.fleet,S.spare]=JSON.parse(undo);undo=null;save();go('home');}
   else if(d.scrap){const p=S.spare.splice(find(d.scrap),1)[0];finishMelt(G.scrapValue(p),true);}
   else if(d.turn){const n=S.fleet.length;go('ship',{i:(arg.i+ +d.turn+n)%n,open:arg.open});}
+  else if(d.move){
+    const step=+d.move,i=arg.i+step;
+    if(locked()||!S.fleet[i])return;
+    S.fleet=swappedFleet(arg.i,i);S.seen.order=1;save();sound.tick();
+    go('ship',{i,open:arg.open},true);
+    (view.querySelector(`[data-move="${step}"]:enabled`)||view).focus({preventScroll:true});
+  }
   else if(d.part){const y=view.scrollTop;go('ship',{i:arg.i,open:arg.open===d.part?null:d.part},true);view.scrollTo(0,y);view.querySelector(`[data-part="${d.part}"]`).focus({preventScroll:true});}
   else if(d.use){if(locked())return;const p=S.spare[find(d.use)],i=arg.i;arg={p,from:'spare'};onto(i);}
   else if(d.boost){if(locked())return;const p=S.fleet[arg.i][d.boost],cost=G.reinforceCost(p.l||0);if(S.dm<cost)return;const f=force(S.fleet);S.dm-=cost;p.l=(p.l||0)+1;undo=null;visit('w');save();sound.weld();go('ship',arg,true);toast(`Damage ${num(f)} → ${num(force(S.fleet))}`);}
