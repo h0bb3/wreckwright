@@ -36,6 +36,8 @@ button:disabled{cursor:default}
 .btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:6px 14px;border-radius:12px;background:var(--go);color:#1d0f04;font-weight:700;text-align:center}
 .btn.pulse{min-height:62px;font:700 27px/1.05 var(--cond);letter-spacing:.01em}
 .btn.quiet{background:#111a1d;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600}
+.btn .gain{white-space:nowrap;font-variant-numeric:tabular-nums}
+.s-home .foot .btn.quiet{flex:1 1 auto;padding:6px 10px}
 .btn.link{background:none;color:var(--soft);font-weight:500;min-height:40px}
 .btn:disabled{background:var(--raise);color:#7d8b89;box-shadow:none}
 .btn.small{min-height:44px;font-size:16px;width:100%}
@@ -711,8 +713,9 @@ function prey(){
   let best=all[0],top=-1;for(const a of all){const c=G.forecast(S.fleet,G.enemy(...a),S.fleet.length>5?30:1).cut;if(c>=.7||c>top){top=Math.min(c,.7);best=a;}}
   return best;
 }
-const gainOf=(p,i)=>{const F=S.fleet.map(c=>({...c}));F[i][p.t[0]]=p;return Math.round(force(F))-Math.round(force(S.fleet));};
-const best=p=>S.fleet.map((c,i)=>({c,g:gainOf(p,i)})).reduce((a,b)=>b.g>a.g?b:a),bestGain=p=>best(p).g;
+const gainOf=(p,i,base=Math.round(force(S.fleet)))=>{const F=S.fleet.map(c=>({...c}));F[i][p.t[0]]=p;return Math.round(force(F))-base;};
+const best=(p,base=Math.round(force(S.fleet)))=>S.fleet.map((c,i)=>({c,g:gainOf(p,i,base)})).reduce((a,b)=>b.g>a.g?b:a),bestGain=(p,base)=>best(p,base).g;
+const bestSpare=()=>{if(!S.spare.length)return 0;const base=Math.round(force(S.fleet));return rankedSpares(S.spare,p=>bestGain(p,base))[0].g;};
 
 // In the first system there is always at least one piece that helps.
 function draw(e,r,aim=-1){let o;for(let i=0;i<30;i++){o=G.offer(e,r,aim);if(S.sector>1||o.some(p=>bestGain(p)>0))break;}return o;}
@@ -788,8 +791,9 @@ function next(){
   const n=S.hold.length,o=outlook();
   if(o.k>0)return {text:'Attack',data:'data-fight',o};
   if(n)return {text:n>1?`Open ${n} wrecks`:'Open the wreck',data:'data-go="loot"',o};
-  if(S.spare.some(p=>bestGain(p)>0))return {text:'Weld a spare part',data:'data-go="spares"',o,weak:true};
-  return {text:'Get more parts',data:'data-hunt',o,weak:true};
+  const top=bestSpare();
+  if(top>0)return {text:`<span>Weld a spare part <span class="gain">(+${num(top)})</span></span>`,data:'data-go="spares"',o,weak:true,top};
+  return {text:'Get more parts',data:'data-hunt',o,weak:true,top};
 }
 // A new ship or the end of a system is waiting on the home screen.
 const waiting=()=>S.fleet.length<G.crewAt(S.sector,S.node)||(S.sector>1&&!S.seen.system);
@@ -798,6 +802,7 @@ function home(){
   if(S.sector>1&&!S.seen.system&&!S.battle){go('won');return;}
   if(S.fleet.length<G.crewAt(S.sector,S.node)){go('join');return;}
   const dm=unpack(),e=front(),x=next(),n=S.node;
+  const spareBtn=S.spare.length&&!x.data.includes('spares')?(()=>{const top=x.top??bestSpare();return btn(top>0?`<span>Spare parts <span class="gain">(${S.spare.length} · <b class="up">+${num(top)}</b>)</span></span>`:`Spare parts (${S.spare.length})`,'data-go="spares"','quiet');})():'';
   const special=e.plain?'':`<p class="trick">${G.SHIELDS[e.f].rule}</p>`;
   const rule=e.rule===null?'':`<p class="trick">${G.RULES[e.rule].rule}</p>`;
   let tip='';if(x.weak&&S.fleet.length<=5){const b=G.bestOrder(S.fleet,e);if(G.raid(b.fleet,e,G.rng(1)).end!=='fled')tip='Another order could win this. Drag your ships.';}
@@ -808,7 +813,7 @@ function home(){
      <div class="odds"><b>${x.o.text}</b><span class="bar"><i style="width:${x.o.fill*100}%"></i></span></div>${special}${rule}</section>
    <section class="mine"><p class="cap"><span>Your fleet</span><span><b id="force">${num(force(S.fleet))}</b> damage a round</span></p><div id="line"></div>${tip?`<p class="tip">${tip}</p>`:''}</section>
    ${raiding()?`<section class="raid"><i id="fill"></i><p><b>Raiding while you are away</b><span id="next"></span></p></section>`:''}
-   <div class="foot">${btn(x.text,x.data,'pulse')}${x.text!=='Attack'?btn('Attack anyway','data-fight','quiet'):S.hold.length?btn(S.hold.length>1?`Open ${S.hold.length} wrecks`:'Open the wreck','data-go="loot"','quiet'):''}${S.spare.length&&!x.data.includes('spares')?btn(`Spare parts (${S.spare.length})`,'data-go="spares"','quiet'):''}</div>`;
+   <div class="foot">${btn(x.text,x.data,'pulse')}${x.text!=='Attack'?btn('Attack anyway','data-fight','quiet'):S.hold.length?btn(S.hold.length>1?`Open ${S.hold.length} wrecks`:'Open the wreck','data-go="loot"','quiet'):''}${spareBtn}</div>`;
   const ids=S.fleet.map((_,i)=>i);
   line($('line'),ids,{can:()=>ids.length>5?[]:fleetFiring(ids,e),jam:e.rule===0&&ids.length<=5,tap:i=>go('ship',{i}),change:()=>{const f0=force(S.fleet);S.fleet=ids.map(i=>S.fleet[i]);S.seen.order=1;visit('w');save();const f1=force(S.fleet);go('home',null,true);roll($('force'),f0,f1,400);if(Math.round(f1)!==Math.round(f0))$('force').closest('.cap').insertAdjacentHTML('beforeend',`<i class="float ${f1>f0?'up':'down'}">${f1>f0?'+':'−'}${num(Math.abs(f1-f0))}</i>`);}});
   timer();
