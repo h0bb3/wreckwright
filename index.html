@@ -1056,8 +1056,13 @@ function loot(){
 }
 
 /* ---------- welding ---------- */
+// When Spare parts or its ship list was drawn, so the second tap of a double tap
+// cannot weld whatever has appeared under the finger.
+let spareDrawn=0;
+const tooSoon=ev=>ev.detail>0&&performance.now()-spareDrawn<450;
 // arg.p: the part, arg.from: 'battle', 'hold' or 'spare'
 function weld(){
+  if(arg.from==='spare')spareDrawn=performance.now();
   const {p}=arg,k=KEYS.indexOf(p.t[0]);
   if(S.fleet.length===1){
     const c=S.fleet[0];
@@ -1111,13 +1116,11 @@ function finishMelt(dm,keepPlace=false){
   if(keepPlace)view.scrollTo(0,y);
   toast(`+${dm} dark matter`);
 }
-// When the list was drawn, so a double tap on the way here cannot weld.
-let sparesAt=0;
 function spares(){
   // Ties go to the first ship, as in weld().
   const base=Math.round(force(S.fleet)),at=new Map();
   const g=rankedSpares(S.spare,p=>{const each=S.fleet.map((_,i)=>gainOf(p,i,base)),top=Math.max(...each);at.set(spareKey(p),each.indexOf(top));return top;}),g0=g[0]?.p;
-  sparesAt=performance.now();
+  spareDrawn=performance.now();
   // Only a fleet has somebody to choose, and only a gain is worth a shortcut.
   const card=({p,n,g})=>{
     const key=spareKey(p),i=at.get(key),to=S.fleet.length>1&&g>0?`#${i+1} ${G.shipName(S.fleet[i])}`:'';
@@ -1416,7 +1419,7 @@ document.addEventListener('click',ev=>{
   else if('fight' in d){if(S.battle?.done)S.battle=null;sound.wake();go('battle');}
   else if('hunt' in d){S.battle=null;sound.wake();startBattle(G.enemy(...prey()));go('battle');}
   else if(d.offer){const w=wreck();sound.take();go('weld',{p:w.o[+d.offer],from:S.battle?.done?'battle':'hold',origin:origin(w.e)});}
-  else if(d.onto)onto(+d.onto);
+  else if(d.onto){if(arg.from!=='spare'||!tooSoon(ev))onto(+d.onto);}
   else if('later' in d){const p=claim();S.spare.push(p);save();toast(`${PARTS[p.t].name} is with your spare parts`);go(S.hold.length&&!waiting()?'loot':'home');}
   else if(d.spare){const p=S.spare[find(d.spare)];go('weld',{p,from:'spare'});}
   else if('undo' in d){[S.fleet,S.spare]=JSON.parse(undo);undo=null;save();go('home');}
@@ -1446,7 +1449,7 @@ document.addEventListener('click',ev=>{
   }
   else if(d.part){const y=view.scrollTop;go('ship',{i:arg.i,open:arg.open===d.part?null:d.part},true);view.scrollTo(0,y);view.querySelector(`[data-part="${d.part}"]`).focus({preventScroll:true});}
   else if(d.quick){
-    if(locked()||ev.detail>0&&performance.now()-sparesAt<450)return;
+    if(locked()||tooSoon(ev))return;
     arg={p:S.spare[find(d.quick)],from:'spare'};onto(+d.at);
   }
   else if(d.use){if(locked())return;const p=S.spare[find(d.use)],i=arg.i;arg={p,from:'spare'};onto(i);}
