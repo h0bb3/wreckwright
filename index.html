@@ -155,6 +155,10 @@ button:disabled{cursor:default}
 .spare{border-radius:12px}
 .spare.open{background:var(--raise);box-shadow:inset 0 0 0 1.5px var(--go)}.spare.open .offer{box-shadow:none;background:none}
 .melt{display:block;width:100%;min-height:44px;text-align:center;color:var(--soft);font-size:15px}
+.offer .on{display:block;margin-top:2px;color:var(--ink);font:600 17px/1.2 var(--cond)}
+.spare-act{display:flex;flex-wrap:wrap;gap:6px}.spare-act:has(.btn){margin-top:4px}.offer.pulse+.spare-act:has(.btn){margin-top:12px}
+.s-spares .offers:has(.spare-act .btn){gap:16px}
+.spare-act .btn{flex:1 1 40%;width:auto}.spare-act .melt{flex:1 1 40%;width:auto}
 .foot [data-melt-weaker]{flex-basis:100%;display:block;text-wrap:balance}
 .foot [data-melt-weaker] small{font-size:15px}
 .foot [data-melt-weaker="sure"]{box-shadow:inset 0 0 0 2px var(--soft)}
@@ -1052,8 +1056,13 @@ function loot(){
 }
 
 /* ---------- welding ---------- */
+// When Spare parts or its ship list was drawn, so the second tap of a double tap
+// cannot weld whatever has appeared under the finger.
+let spareDrawn=0;
+const tooSoon=ev=>ev.detail>0&&performance.now()-spareDrawn<450;
 // arg.p: the part, arg.from: 'battle', 'hold' or 'spare'
 function weld(){
+  if(arg.from==='spare')spareDrawn=performance.now();
   const {p}=arg,k=KEYS.indexOf(p.t[0]);
   if(S.fleet.length===1){
     const c=S.fleet[0];
@@ -1108,10 +1117,20 @@ function finishMelt(dm,keepPlace=false){
   toast(`+${dm} dark matter`);
 }
 function spares(){
-  const g=rankedSpares(S.spare,bestGain),g0=g[0]?.p;
+  // Ties go to the first ship, as in weld().
+  const base=Math.round(force(S.fleet)),at=new Map();
+  const g=rankedSpares(S.spare,p=>{const each=S.fleet.map((_,i)=>gainOf(p,i,base)),top=Math.max(...each);at.set(spareKey(p),each.indexOf(top));return top;}),g0=g[0]?.p;
+  spareDrawn=performance.now();
+  // Only a fleet has somebody to choose, and only a gain is worth a shortcut.
+  const card=({p,n,g})=>{
+    const key=spareKey(p),i=at.get(key),to=S.fleet.length>1&&g>0?`#${i+1} ${G.shipName(S.fleet[i])}`:'';
+    const quick=to?`<button class="btn quiet small" data-quick="${key}" data-at="${i}" aria-label="Weld ${PARTS[p.t].name} on ${to}, +${num(g)}"><span>Weld on #${i+1} · <b class="up">+${num(g)}</b></span></button>`:'';
+    const melt=S.sector>1?`<button class="melt" data-scrap="${key}">Melt one: +${G.scrapValue(p)} dark matter</button>`:'';
+    return `<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${key}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p>${to?`<em class="on">Best on ${to}</em>`:''}</span>${to?delta(g,'damage'):deltaOf(p)}</button>${quick||melt?`<div class="spare-act">${quick}${melt}</div>`:''}</div>`;
+  };
   const weak=S.sector>1?g.filter(x=>x.g<=0):[];
   const n=weak.reduce((sum,x)=>sum+x.n,0),dm=weak.reduce((sum,x)=>sum+x.n*G.scrapValue(x.p),0);
-  view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(({p,n,g})=>`<div class="spare"><button class="offer ${p===g0&&g>0?'pulse':''}" data-spare="${spareKey(p)}">${pic(p.t)}<span><small>${kind(p.t)}${n>1?` ×${n}`:''}</small><h3>${PARTS[p.t].name}${lv(p)}</h3><p>${PARTS[p.t].say}</p></span>${deltaOf(p)}</button>${S.sector>1?`<button class="melt" data-scrap="${spareKey(p)}">Melt one: +${G.scrapValue(p)} dark matter</button>`:''}</div>`).join('')}</div>`:'<p class="lead">None left.</p>'}
+  view.innerHTML=`<h2 class="big">Spare parts</h2>${g.length?`<p class="lead">Tap one to weld it on</p><div class="offers">${g.map(card).join('')}</div>`:'<p class="lead">None left.</p>'}
     <div class="foot">${n>=2?btn(`Melt ${n} weaker parts (±0 or less)<small>+${dm} dark matter</small>`,'data-melt-weaker aria-live="polite"','quiet'):''}
       ${btn('Back','data-go="home"',g.some(x=>x.g>0)?'quiet':'pulse')}</div>`;
   if(n<2)return;
@@ -1400,7 +1419,7 @@ document.addEventListener('click',ev=>{
   else if('fight' in d){if(S.battle?.done)S.battle=null;sound.wake();go('battle');}
   else if('hunt' in d){S.battle=null;sound.wake();startBattle(G.enemy(...prey()));go('battle');}
   else if(d.offer){const w=wreck();sound.take();go('weld',{p:w.o[+d.offer],from:S.battle?.done?'battle':'hold',origin:origin(w.e)});}
-  else if(d.onto)onto(+d.onto);
+  else if(d.onto){if(arg.from!=='spare'||!tooSoon(ev))onto(+d.onto);}
   else if('later' in d){const p=claim();S.spare.push(p);save();toast(`${PARTS[p.t].name} is with your spare parts`);go(S.hold.length&&!waiting()?'loot':'home');}
   else if(d.spare){const p=S.spare[find(d.spare)];go('weld',{p,from:'spare'});}
   else if('undo' in d){[S.fleet,S.spare]=JSON.parse(undo);undo=null;save();go('home');}
@@ -1429,6 +1448,10 @@ document.addEventListener('click',ev=>{
     (view.querySelector(`[data-move="${step}"]:enabled`)||view).focus({preventScroll:true});
   }
   else if(d.part){const y=view.scrollTop;go('ship',{i:arg.i,open:arg.open===d.part?null:d.part},true);view.scrollTo(0,y);view.querySelector(`[data-part="${d.part}"]`).focus({preventScroll:true});}
+  else if(d.quick){
+    if(locked()||tooSoon(ev))return;
+    arg={p:S.spare[find(d.quick)],from:'spare'};onto(+d.at);
+  }
   else if(d.use){if(locked())return;const p=S.spare[find(d.use)],i=arg.i;arg={p,from:'spare'};onto(i);}
   else if(d.boost){if(locked())return;const p=S.fleet[arg.i][d.boost],cost=G.reinforceCost(p.l||0);if(S.dm<cost)return;const f=force(S.fleet);S.dm-=cost;p.l=(p.l||0)+1;undo=null;visit('w');save();sound.weld();go('ship',arg,true);toast(`Damage ${num(f)} → ${num(force(S.fleet))}`);}
   else if('inspect' in d){S.battle=null;save();go('ship',{i:+d.inspect});}
