@@ -199,6 +199,50 @@ button:disabled{cursor:default}
 .over .fight{min-height:150px}
 .over #deck{padding-bottom:16px}
 .over .foot{padding-bottom:0}
+/* Battle report in standing fleet order. Only rows with a chevron open a ship. */
+.breakdown{margin-top:4px;font-variant-numeric:tabular-nums}
+.breakdown summary{display:flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;color:var(--ink);font:700 21px var(--cond)}
+.breakdown summary::-webkit-details-marker{display:none}
+.breakdown summary::before,button.contribution::after{content:'';width:7px;height:7px;border:solid var(--soft);border-width:2px 2px 0 0;transform:rotate(45deg)}
+.breakdown[open] summary::before{transform:rotate(135deg) translate(-1px,1px)}
+.breakdown summary span{margin-left:auto;color:var(--soft);font:500 15px Barlow,system-ui,sans-serif}
+.breakdown summary b{color:var(--ink);font:700 21px var(--cond)}
+.contribution{width:100%;display:grid;grid-template-columns:24px 52px 1fr 64px 60px;grid-template-rows:auto 4px;gap:2px 8px;align-items:center;min-height:44px;padding:4px 2px 6px;border-top:1px solid var(--line);font-size:15px}
+button.contribution{grid-template-columns:24px 52px 1fr 64px 60px 12px}
+button.contribution::after{grid-column:6;grid-row:1/3;justify-self:center}
+button.contribution:active{background:var(--raise)}
+@media(hover:hover){button.contribution:hover{background:var(--raise)}}
+.contribution .place,.contribution .ship{grid-row:1/3}
+.contribution .place{color:var(--soft);font:600 17px var(--cond)}
+.contribution b{font:600 19px var(--cond)}
+.contribution .shots,.contribution strong{text-align:right}
+.contribution .shots:not(.down){color:var(--soft)}
+.contribution strong{font:700 20px/1 var(--cond)}
+.contribution .meter{grid-column:3/6;height:100%;border-radius:4px;background:var(--line)}
+.contribution .meter i{display:block;height:100%;border-radius:inherit}
+.over .lead{text-wrap:balance}
+.over.fled .fight{min-height:auto}
+.over.fled .foe{position:relative;inset:auto;padding:4px 16px 10px}
+.over.fled .trick{font-size:15px}
+.over.fled .lead{margin-bottom:4px}
+.over.hole .lead b{white-space:nowrap}
+.over:not(.fled):has(.breakdown[open]) .fight{min-height:100px}
+.over:not(.fled):has(.breakdown[open]) .foe{display:none}
+.breakdown+.foot{padding-bottom:16px;margin-bottom:-16px}
+.breakdown+.foot .btn.pulse{flex:1 1 0;padding-inline:8px}
+.breakdown+.foot .btn.quiet{flex:0 0 auto}
+@media(max-height:640px){
+  .over.cut .fight{min-height:90px}
+  .over.cut .foe{display:none}
+  .over.cut .big{font-size:32px}
+  .over.cut .offer{min-height:70px;padding:4px 8px;grid-template-columns:52px 1fr auto}
+  .over.cut .offer h3{font-size:19px}
+  .over.cut .offer p{font-size:14px}
+}
+@media(max-width:359px){
+  .contribution,button.contribution{grid-template-columns:21px 36px 1fr 55px 54px 9px;column-gap:5px;font-size:14px}
+  .breakdown summary,.contribution b{font-size:18px}
+}
 /* menu, sheets */
 .list{display:grid;gap:10px;margin:16px 0}
 .log{margin:8px 0 16px}.log summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--soft)}
@@ -398,6 +442,15 @@ function salvo(line,b,fast=false){
   }
   return fast?dmg:ev;
 }
+// Only played battles need a report. Count projectiles, including bounces,
+// separately from b.fired (engine activations, used by Memory hull).
+function tally(stats,events){
+  for(const v of events)if(v.type==='fire'){
+    const row=stats[v.id];
+    row.shots+=v.hits.length;
+    for(const h of v.hits)row.damage+=h.shield+h.hull;
+  }
+}
 // Up to five ships all fly. With more, five are drawn at a time, and nobody
 // comes back before everyone has flown.
 function hands(fleet,r,n=4){
@@ -477,7 +530,7 @@ const CREW=[
 ];
 const crewAt=(sector,node)=>Math.min(10,2+(sector-1)*4+node);
 
-return {FLEETS,SLOTS,PARTS,TYPES,ofSlot,slotOf,cap,NAMES,shipName,rng,shuffle,SHIELDS,RULES,SECTORS,sectorName,COLLAPSE,enemy,begin,power,salvo,hands,raid,forecast,might,bestOrder,SIMPLE,offer,darkMatter,reinforceCost,scrapValue,RAID_MINUTES,START,CREW,crewAt};})();
+return {FLEETS,SLOTS,PARTS,TYPES,ofSlot,slotOf,cap,NAMES,shipName,rng,shuffle,SHIELDS,RULES,SECTORS,sectorName,COLLAPSE,enemy,begin,power,salvo,tally,hands,raid,forecast,might,bestOrder,SIMPLE,offer,darkMatter,reinforceCost,scrapValue,RAID_MINUTES,START,CREW,crewAt};})();
 const SCENE=(()=>{
 // The battle picture: sky, enemy, shield, shots and the two ways to end.
 const {rng}=ENGINE;
@@ -659,13 +712,21 @@ function cleanHold(h){
   if(h.k==='fled')return {k:'fled',e};
   return null;
 }
-function cleanBattle(B){
+function cleanBattle(B,fleet){
   if(B==null)return null;
   if(typeof B!=='object'||!B.done||!enemyOk(B.e)||!B.b||typeof B.b!=='object')return null;
   const b=B.b;
   if(!['cut','hole','fled'].includes(b.end)||!Number.isFinite(b.shield)||b.shield<0||!Number.isFinite(b.hull)||!int(b.n,0,99))return null;
   if(!Array.isArray(b.strings)||!b.strings.every(Number.isFinite))return null;
   const out={e:[B.e[0],B.e[1]],b:{e:null,shield:b.shield,strings:[...b.strings],hull:b.hull,down:Boolean(b.down),n:b.n,end:b.end},done:true};
+  if(B.stats!=null){
+    out.stats={};
+    for(const {id} of fleet){
+      const row=B.stats[id];
+      if(!int(row?.shots)||!Number.isFinite(row.damage)||row.damage<0||row.damage>1e9)return null;
+      out.stats[id]={shots:row.shots,damage:row.damage};
+    }
+  }
   if(B.won!==undefined){if(!int(B.won,1,1000))return null;out.won=B.won;}
   if(b.end==='cut'){
     if(!Array.isArray(B.offer)||!B.offer.length)return null;
@@ -704,7 +765,7 @@ function cleanPaste(raw){
   }
   const spare=s.spare.map(p=>cleanPart(p));if(spare.some(p=>!p))return null;
   const hold=s.hold.map(cleanHold);if(hold.some(h=>!h))return null;
-  const battle=s.battle==null?null:cleanBattle(s.battle);if(s.battle!=null&&!battle)return null;
+  const battle=s.battle==null?null:cleanBattle(s.battle,fleet);if(s.battle!=null&&!battle)return null;
   const log=s.log===undefined?[]:cleanLog(s.log);if(!log)return null;
   const seen={};if(s.seen&&typeof s.seen==='object')for(const k of ['raids','order','system','ten','rounds','shield','took','welds'])if(int(s.seen[k])||typeof s.seen[k]==='boolean')seen[k]=s.seen[k];
   const now=Date.now();
@@ -1142,7 +1203,10 @@ function firing(B,e){
 const wait=ms=>new Promise(r=>setTimeout(r,ms/quick));
 async function volley(pace=1){
   if(busy)return;busy=true;quick=pace;const B=S.battle,e=G.enemy(...B.e),ships=lineOf(B),b=B.b,mine=stage;b.e=e;
+  // An old save halfway through a battle has no record of its first rounds.
+  if(!b.n)B.stats=Object.fromEntries(S.fleet.map(c=>[c.id,{shots:0,damage:0}]));
   const ev=G.salvo(ships,b);b.e=null;
+  if(B.stats)G.tally(B.stats,ev);
   // Settle everything before the show, so that a reload cannot change it.
   if(e.sector)S.seen.rounds=1;if(e.shield&&b.down)S.seen.shield=1;
   if(b.end)settle(B,e,b);else B.line=[...B.hands[b.n%B.hands.length]];
@@ -1185,13 +1249,38 @@ function settle(B,e,b){
   else{if(!raiding())S.lastRaid=Date.now();S.node++;}
   loot();
 }
+function breakdown(B){
+  if(!B.stats)return {html:''};
+  const rows=S.fleet.map(c=>B.stats[c.id]);
+  // Give spare points to the largest fractions so the displayed rows add up.
+  const total=Math.round(rows.reduce((sum,r)=>sum+r.damage,0));
+  const points=rows.map(r=>Math.floor(r.damage)),left=total-points.reduce((a,b)=>a+b,0);
+  const order=rows.map((r,i)=>({i,f:r.damage-points[i]})).sort((a,b)=>b.f-a.f);
+  for(const {i} of order.slice(0,left))points[i]++;
+  const peak=Math.max(...points)||1;
+  const inspect=B.b.end!=='cut';
+  const html=`<details class="breakdown" ${B.b.end==='fled'?'open':''}>
+    <summary>Fleet breakdown<span><b>${num(total)}</b> damage</span></summary>
+    ${S.fleet.map((c,i)=>{
+      const {shots}=rows[i],damage=points[i],tint=TINT[PARTS[c.b.t].f];
+      const row=`<span class="place">#${i+1}</span>${ship(c)}<b>${G.shipName(c)}</b>
+        <span class="shots ${shots?'':'down'}">${count(shots,'shot')}</span>
+        <strong class="${damage?'':'down'}">${num(damage)}</strong>
+        <span class="meter" aria-hidden="true"><i style="width:${damage/peak*100}%;background:${tint}"></i></span>`;
+      return inspect?`<button class="contribution" data-inspect="${i}" aria-label="Open #${i+1} ${G.shipName(c)}, ${count(shots,'shot')}, ${num(damage)} damage">${row}</button>`:`<div class="contribution">${row}</div>`;
+    }).join('')}
+  </details>`;
+  return {html,total};
+}
 function result(again=false){
-  const B=S.battle,e=G.enemy(...B.e),b=B.b;view.classList.add('over');
-  if(!again)view.querySelector('.foe .who').classList.add('gone');
+  const B=S.battle,e=G.enemy(...B.e),b=B.b;view.classList.add('over',b.end);
+  if(!again&&b.end!=='fled')view.querySelector('.foe .who').classList.add('gone');
   const x=b.end==='fled'?next():null,done=e.shield+e.hull-Math.max(0,b.shield)-Math.max(0,b.hull);
-  $('deck').innerHTML=b.end==='cut'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:e.sector===0&&e.i===0?'It broke apart!':'Destroyed!'}</h2><p class="lead">${B.offer.length===1?'Tap its cannon to take it':'Take one piece'}</p>${offers(B.offer)}`
-    :b.end==='hole'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:'Overkill!'}</h2><p class="lead">You hit so hard that it became a black hole. No pieces, but <b>${B.dm} dark matter</b>. Tap a ship to use it.</p><div class="foot">${btn('Continue','data-done','pulse')}</div>`
-    :`<h2 class="big">It got away</h2><p class="lead">You did ${num(done)} of ${num(e.shield+e.hull)} damage. A stronger fleet will get it.</p><div class="foot">${btn(x.text==='Attack'?'Try again':x.text,x.data,'pulse')}${btn('Home','data-done','quiet')}</div>`;
+  const {html,total}=breakdown(B),recovered=total==null?0:total-Math.round(done);
+  const progress=recovered>0?`It recovered ${num(recovered)} damage. You needed ${num(b.shield+b.hull)} more.`:`You did ${num(done)} of ${num(e.shield+e.hull)} damage.`;
+  $('deck').innerHTML=b.end==='cut'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:e.sector===0&&e.i===0?'It broke apart!':'Destroyed!'}</h2><p class="lead">${B.offer.length===1?'Tap its cannon to take it':'Take one piece'}</p>${offers(B.offer)}${html}`
+    :b.end==='hole'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:'Overkill!'}</h2><p class="lead">A black hole! You got <b>${B.dm} dark matter</b> instead of parts.</p>${html}<div class="foot">${btn('Continue','data-done','pulse')}</div>`
+    :`<h2 class="big">It got away</h2><p class="lead">${progress}</p>${html}<div class="foot">${btn(x.text==='Attack'?'Try again':x.text,x.data,'pulse')}${btn('Home','data-done','quiet')}</div>`;
   if(x?.defer)fillSpareGain(...x.defer);
 }
 
@@ -1254,7 +1343,7 @@ const find=d=>S.spare.findIndex(p=>spareKey(p)===d);
 const origin=e=>`Cut from ${/^The /.test(e.name)?e.name.replace('The','the'):(/^[AEIOU]/.test(e.name)?'an ':'a ')+e.name}`;
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b||b.disabled||!S||$('app').inert)return;const d=b.dataset;
-  if(d.go){if(d.go==='home'&&S.battle?.done)S.battle=null;go(d.go,d.go==='menu'?pause():null);}
+  if(d.go){if(S.battle?.done&&(d.go==='home'||S.battle.b.end==='fled')){S.battle=null;save();}go(d.go,d.go==='menu'?pause():null);}
   else if('back' in d)go(...arg.back);
   else if('fight' in d){if(S.battle?.done)S.battle=null;sound.wake();go('battle');}
   else if('hunt' in d){S.battle=null;sound.wake();startBattle(G.enemy(...prey()));go('battle');}
@@ -1275,6 +1364,7 @@ document.addEventListener('click',ev=>{
   else if(d.part){const y=view.scrollTop;go('ship',{i:arg.i,open:arg.open===d.part?null:d.part},true);view.scrollTo(0,y);view.querySelector(`[data-part="${d.part}"]`).focus({preventScroll:true});}
   else if(d.use){if(locked())return;const p=S.spare[find(d.use)],i=arg.i;arg={p,from:'spare'};onto(i);}
   else if(d.boost){if(locked())return;const p=S.fleet[arg.i][d.boost],cost=G.reinforceCost(p.l||0);if(S.dm<cost)return;const f=force(S.fleet);S.dm-=cost;p.l=(p.l||0)+1;undo=null;visit('w');save();sound.weld();go('ship',arg,true);toast(`Damage ${num(f)} → ${num(force(S.fleet))}`);}
+  else if('inspect' in d){S.battle=null;save();go('ship',{i:+d.inspect});}
   else if('done' in d){S.battle=null;save();go('home');}
   else if(d.aim){if(busy)return;S.battle.aim=+d.aim;save();for(const o of view.querySelectorAll('[data-aim]'))o.setAttribute('aria-checked',o===b);}
   else if('leave' in d){if(busy)return;S.battle=null;save();go('home');}
