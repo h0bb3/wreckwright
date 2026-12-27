@@ -275,6 +275,7 @@ button.contribution:active{background:var(--raise)}
 /* When only Back remains, use the space vacated by the melt button. */
 #app:has(~#toast.on) .s-spares .foot:has(.btn:only-child){padding-top:76px}
 #app:has(.s-spares .foot .btn:only-child)~#toast{top:auto;bottom:86px}
+@media(max-height:700px){.s-home .goal{padding:0 0 6px}.s-home .goal ol{margin-top:5px}.s-home .goal li{padding:3px 5px}.s-home .target{padding:6px 16px 8px}.s-home .target .ship{width:min(42%,168px);margin:-6px auto 2px}.s-home .mine{padding-top:6px}.s-home .cap{margin-bottom:4px}.s-home .line:not(.r2){height:96px}.s-home .line:not(.r2) .card{height:96px}.s-home .card .up90{width:76px;margin-left:-38px}.s-home .foot{padding:10px 16px 12px;gap:8px}.s-home .btn.pulse{min-height:54px}}
 @media(max-height:640px){.target .ship{width:46%}.line:not(.r2){height:96px}.line:not(.r2) .card{height:96px}.card .up90{width:76px;margin-left:-38px}.pitch{font-size:27px;padding-bottom:6px}.btn.pulse{min-height:54px}}
 @media(max-width:359px){.onto{grid-template-columns:96px 1fr auto}.offer{grid-template-columns:64px 1fr auto}.goal p{font-size:21px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}.pulse{animation:none;outline:3px solid #ffd9ae}}
@@ -1002,7 +1003,7 @@ function home(){
     :orderUndo?`<div class="order-act undo"><span class="soft" aria-live="polite">Best order <b class="up">+${num(orderUndo.gain)}</b></span>${btn('Undo','data-undo-order','quiet small')}</div>`:'';
   const special=e.plain?'':`<p class="trick">${G.SHIELDS[e.f].rule}</p>`;
   const rule=e.rule===null?'':`<p class="trick">${G.RULES[e.rule].rule}</p>`;
-  let tip='';if(x.weak&&bestOrd&&G.raid(bestOrd.fleet,e,G.rng(1)).end!=='fled')tip=orderGain>0?'Another order could win this.':'Another order could win this. Drag your ships.';
+  let tip='';if(x.weak&&!orderBar&&bestOrd&&G.raid(bestOrd.fleet,e,G.rng(1)).end!=='fled')tip='Another order could win this. Drag your ships.';
   if(!tip&&!orderBar&&S.fleet.length>2&&!S.seen.order)tip='Drag a ship to change the order.';
   view.innerHTML=`<section class="goal"><p><span>Goal</span> Break the ${G.sectorName(S.sector)} blockade</p>
      <ol>${[0,1,2,3].map(i=>`<li class="${i<n?'done':i===n?'now':''}" aria-label="${esc(G.enemy(S.sector,i).name)}${i<n?', beaten':''}">${foe(G.enemy(S.sector,i))}</li>`).join('')}</ol></section>
@@ -1408,10 +1409,11 @@ document.addEventListener('click',ev=>{
     const e=front(),b=G.bestOrder(S.fleet,e),gain=b?Math.round(b.v/rounds(e))-Math.round(force(S.fleet,e)):0;
     if(gain<1)return;
     sound.tick();
-    applyOrder(b.fleet,{undo:{ids:S.fleet.map(c=>c.id),gain,enemy:`${S.intro},${S.sector},${S.node}`},focus:'[data-undo-order]'});
+    applyOrder(b.fleet,{undo:{ids:S.fleet.map(c=>c.id),gain,enemy:`${S.intro},${S.sector},${S.node}`,at:performance.now()},focus:'[data-undo-order]'});
   }
   else if('undoOrder' in d){
     if(locked()||!orderUndo)return;
+    if(ev.detail>0&&performance.now()-orderUndo.at<450)return;
     const byId=new Map(S.fleet.map(c=>[c.id,c])),prev=orderUndo.ids.map(id=>byId.get(id));
     if(prev.length!==S.fleet.length||prev.some(c=>!c)){orderUndo=null;go('home',null,true);return;}
     sound.tick();
