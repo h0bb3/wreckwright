@@ -38,6 +38,7 @@ button:disabled{cursor:default}
 .btn.quiet{background:#111a1d;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:600}
 .btn .gain{white-space:nowrap;font-variant-numeric:tabular-nums}
 .s-home .foot .btn.quiet{flex:1 1 auto;padding:6px 10px}
+@media(max-width:380px){.s-home .foot{gap:8px}.s-home .foot .btn.quiet{padding:6px 8px;font:600 18px/1.1 var(--cond);letter-spacing:.01em}}
 .btn.link{background:none;color:var(--soft);font-weight:500;min-height:40px}
 .btn:disabled{background:var(--raise);color:#7d8b89;box-shadow:none}
 .btn.small{min-height:44px;font-size:16px;width:100%}
@@ -313,14 +314,16 @@ function begin(e){
   return {e,shield:e.shield,strings:[1,1,1].map(()=>e.shield/3),hull:e.hull,down:!e.shield,n:0,fired:{},total:0};
 }
 const power=c=>1+.2*((c.s.l||0)+(c.m.l||0)+(c.b.l||0));
-const fleets=c=>new Set([PARTS[c.s.t].f,PARTS[c.m.t].f,PARTS[c.b.t].f]).size;
+const MOSAIC=[0,.8,1.8,2.9];
+const fleets=c=>{const a=PARTS[c.s.t].f,b=PARTS[c.m.t].f,d=PARTS[c.b.t].f;return 1+(b!==a)+(d!==a&&d!==b);};
 
 // One salvo. line holds up to five ships ({id,s,m,b}). Changes the battle b
-// and returns what happened, in order, for the animation.
-function salvo(line,b){
-  const ev=[],e=b.e,charge=line.map(()=>0),glassMid=line.filter(c=>PARTS[c.m.t].f===2).length,copperMid=line.filter(c=>PARTS[c.m.t].f===1).length;
-  let shots=0,mark=0,budget=48;
-  if(!b.down&&!e.plain&&e.f===1&&b.n){b.shield=e.shield;ev.push({type:'regrow'});}
+// and returns what happened, in order, for the animation (or total damage when fast).
+function salvo(line,b,fast=false){
+  const ev=fast?null:[],e=b.e,n=line.length,charge=[0,0,0,0,0];
+  let glassMid=0,copperMid=0,shots=0,mark=0,budget=48,dmg=0,firedMask=0;
+  for(let i=0;i<n;i++){const f=PARTS[line[i].m.t].f;if(f===2)glassMid++;else if(f===1)copperMid++;}
+  if(!b.down&&!e.plain&&e.f===1&&b.n){b.shield=e.shield;if(!fast)ev.push({type:'regrow'});}
   function force(i){
     const c=line[i];
     switch(c.m.t){
@@ -329,60 +332,63 @@ function salvo(line,b){
       case 'm2':return 1+.45*i;
       case 'm3':return 1+.6*(copperMid-1);
       case 'm4':return b.down?3:.9;
-      case 'm5':return [0,.8,1.8,2.9][fleets(c)];
+      case 'm5':return MOSAIC[fleets(c)];
       case 'm6':return glassMid===1?2.8:.9;
       case 'm7':return Math.min(4,1+.5*(b.fired[c.id]||0));
     }
   }
   function hit(x,f,shot){
-    x*=1+mark;let toShield=0,string=-1;
+    x*=1+mark;let toShield=0,string=-1,broke=false;
     if(!b.down){
       if(e.plain){toShield=Math.min(b.shield,x);x-=toShield;}
       else if(e.f===0){toShield=Math.min(b.shield,x,e.shield*.09);x=0;}
       else if(e.f===2){string=f;toShield=Math.min(b.strings[f],x);b.strings[f]-=toShield;x=0;}
       else {toShield=Math.min(b.shield,x);x-=toShield;}
       b.shield-=toShield;
-      if(b.shield<=.01){b.shield=0;b.down=true;shot.broke=true;}
+      if(b.shield<=.01){b.shield=0;b.down=true;broke=true;if(shot)shot.broke=true;}
     }
     if(b.down&&x>0){b.hull-=x;b.total+=x;}else x=0;
-    shot.hits.push({shield:toShield,hull:x,string,left:[b.shield,b.hull],strings:!e.plain&&e.f===2?[...b.strings]:null});
+    if(fast)dmg+=toShield+x;
+    else shot.hits.push({shield:toShield,hull:x,string,left:[b.shield,b.hull],strings:!e.plain&&e.f===2?[...b.strings]:null});
+    return broke;
   }
   function fire(i,k,via){
     if(budget--<=0||e.rule===0&&i===0)return;
     const c=line[i],t=c.b.t,m=force(i)*k,x=m*power(c)*(1+charge[i]),f=PARTS[t].f;
-    const shot={type:'fire',i,id:c.id,via,force:m,hits:[],was:b.down};ev.push(shot);
-    shots++;b.fired[c.id]=(b.fired[c.id]||0)+1;
+    const shot=fast?null:{type:'fire',i,id:c.id,via,force:m,hits:[],was:b.down};if(!fast)ev.push(shot);
+    shots++;firedMask|=1<<i;b.fired[c.id]=(b.fired[c.id]||0)+1;
+    let broke=false;
     // Shield eaters and lances care about what they meet at that moment.
-    if(t==='b0')hit(70*x,f,shot);
-    if(t==='b1')for(let j=0;j<3;j++)hit(24*x,f,shot);
-    if(t==='b2'){hit(24*x,f,shot);if(i+1<line.length){charge[i+1]=Math.min(1.5,charge[i+1]+.4*m);shot.load=i+1;}}
-    if(t==='b3'){hit(16*x,f,shot);mark=Math.min(1,mark+.12*m);shot.mark=mark;}
-    if(t==='b4')hit((b.down?30:95)*x,f,shot);
-    if(t==='b5')hit((b.down?95:30)*x,f,shot);
-    if(t==='b6')for(let j=0;j<3;j++)hit(18*x,j,shot);
-    if(t==='b7')hit(18*x,f,shot);
-    if(shot.broke)line.forEach((o,j)=>{if(o.s.t==='s4'&&j!==i)fire(j,2,'break');});
-    if(t==='b7'&&via!=='mirror'&&i+1<line.length)fire(i+1,Math.min(.9,.35*m),'mirror');
-    if(i+1<line.length&&line[i+1].s.t==='s3')fire(i+1,.8,'echo');
-    if(f===2&&via!=='choir')line.forEach((o,j)=>{if(o.s.t==='s7'&&j!==i)fire(j,.4,'choir');});
+    if(t==='b0')broke=hit(70*x,f,shot);
+    else if(t==='b1'){for(let j=0;j<3;j++)if(hit(24*x,f,shot))broke=true;}
+    else if(t==='b2'){broke=hit(24*x,f,shot);if(i+1<n){charge[i+1]=Math.min(1.5,charge[i+1]+.4*m);if(shot)shot.load=i+1;}}
+    else if(t==='b3'){broke=hit(16*x,f,shot);mark=Math.min(1,mark+.12*m);if(shot)shot.mark=mark;}
+    else if(t==='b4')broke=hit((b.down?30:95)*x,f,shot);
+    else if(t==='b5')broke=hit((b.down?95:30)*x,f,shot);
+    else if(t==='b6'){for(let j=0;j<3;j++)if(hit(18*x,j,shot))broke=true;}
+    else if(t==='b7')broke=hit(18*x,f,shot);
+    if(broke)for(let j=0;j<n;j++)if(line[j].s.t==='s4'&&j!==i)fire(j,2,'break');
+    if(t==='b7'&&via!=='mirror'&&i+1<n)fire(i+1,Math.min(.9,.35*m),'mirror');
+    if(i+1<n&&line[i+1].s.t==='s3')fire(i+1,.8,'echo');
+    if(f===2&&via!=='choir')for(let j=0;j<n;j++)if(line[j].s.t==='s7'&&j!==i)fire(j,.4,'choir');
   }
-  line.forEach((c,i)=>{
-    const s=c.s.t;
+  for(let i=0;i<n;i++){
+    const s=line[i].s.t;
     if(s==='s0')fire(i,1);
     else if(s==='s1')fire(i,i===0?2.4:.6);
-    else if(s==='s2')fire(i,i===line.length-1?2.4:.6);
-    else if(s==='s4'){if(b.down&&!ev.some(v=>v.i===i))fire(i,1.5);}
+    else if(s==='s2')fire(i,i===n-1?2.4:.6);
+    else if(s==='s4'){if(b.down&&!(firedMask&(1<<i)))fire(i,1.5);}
     else if(s==='s6'){if(b.n%2)fire(i,2.6);}
-  });
-  line.forEach((c,i)=>{if(c.s.t==='s5')fire(i,1.2);});
+  }
+  for(let i=0;i<n;i++)if(line[i].s.t==='s5')fire(i,1.2);
   b.n++;
   if(b.hull<=0){
     b.over=-b.hull/e.hull;b.end=b.over>=COLLAPSE&&!e.plain?'hole':'cut';
   }else{
-    if(e.rule===2&&b.down){const back=Math.min(e.hull-b.hull,e.hull*.12);if(back>0){b.hull+=back;ev.push({type:'repair',back});}}
+    if(e.rule===2&&b.down){const back=Math.min(e.hull-b.hull,e.hull*.12);if(back>0){b.hull+=back;if(!fast)ev.push({type:'repair',back});}}
     if(b.n>=e.salvos)b.end='fled';
   }
-  return ev;
+  return fast?dmg:ev;
 }
 // Up to five ships all fly. With more, five are drawn at a time, and nobody
 // comes back before everyone has flown.
@@ -407,10 +413,26 @@ function forecast(fleet,e,runs=240,seed=7){
 }
 // What the fleet does in a whole battle against e, shield and hull together,
 // if e never broke apart. This is the one number the player steers by.
+const HANDS_CACHE=new Map();
+function mightHands(n,salvos,runs,seed){
+  const k=`${n},${salvos},${runs},${seed}`;
+  let out=HANDS_CACHE.get(k);
+  if(!out){const r=rng(seed),stub=Array.from({length:n});out=Array.from({length:runs},()=>hands(stub,r,salvos));HANDS_CACHE.set(k,out);}
+  return out;
+}
 function might(fleet,e,runs=24,seed=7){
-  const r=rng(seed),far={...e,hull:1e9,plain:true};let v=0;if(fleet.length<=5)runs=1;if(e.salvos>9)far.salvos=1;
+  const far={...e,hull:1e9,plain:true};let v=0;if(fleet.length<=5)runs=1;if(e.salvos>9)far.salvos=1;
   if(!e.plain)far.plain=false;
-  for(let i=0;i<runs;i++){const b=begin(far);for(const h of hands(fleet,r,far.salvos))for(const x of salvo(h.map(i=>fleet[i]),b))for(const y of x.hits||[])v+=y.shield+y.hull;}
+  const all=mightHands(fleet.length,far.salvos,runs,seed),line=new Array(Math.min(5,fleet.length));
+  const strings=[0,0,0],b={e:far,shield:0,strings,hull:1e9,down:false,n:0,fired:{},total:0},s3=far.shield/3;
+  for(let i=0;i<runs;i++){
+    b.shield=far.shield;strings[0]=strings[1]=strings[2]=s3;b.hull=1e9;b.down=!far.shield;b.n=0;b.fired={};b.total=0;b.end=undefined;
+    const hs=all[i];
+    for(let q=0;q<hs.length;q++){
+      const h=hs[q];for(let j=0;j<h.length;j++)line[j]=fleet[h[j]];
+      v+=salvo(line,b,true);
+    }
+  }
   return v/runs;
 }
 // The same ships in the order that does most, for the hint when a fight is lost.
@@ -713,9 +735,47 @@ function prey(){
   let best=all[0],top=-1;for(const a of all){const c=G.forecast(S.fleet,G.enemy(...a),S.fleet.length>5?30:1).cut;if(c>=.7||c>top){top=Math.min(c,.7);best=a;}}
   return best;
 }
-const gainOf=(p,i,base=Math.round(force(S.fleet)))=>{const F=S.fleet.map(c=>({...c}));F[i][p.t[0]]=p;return Math.round(force(F))-base;};
+const gainOf=(p,i,base=Math.round(force(S.fleet)))=>{const cur=S.fleet[i][p.t[0]];if(cur.t===p.t&&(cur.l||0)===(p.l||0))return 0;const F=S.fleet.slice();F[i]={...S.fleet[i],[p.t[0]]:p};return Math.round(force(F))-base;};
 const best=(p,base=Math.round(force(S.fleet)))=>S.fleet.map((c,i)=>({c,g:gainOf(p,i,base)})).reduce((a,b)=>b.g>a.g?b:a),bestGain=(p,base)=>best(p,base).g;
-const bestSpare=()=>{if(!S.spare.length)return 0;const base=Math.round(force(S.fleet));return rankedSpares(S.spare,p=>bestGain(p,base))[0].g;};
+let spareCache=null,spareJob=0;
+function spareStateKey(){
+  const unique=[...new Set(S.spare.map(spareKey))].sort();
+  return {
+    unique,
+    key:`${S.intro},${S.sector},${S.node}|${S.fleet.map(c=>`${c.id}:${c.s.t},${c.s.l||0};${c.m.t},${c.m.l||0};${c.b.t},${c.b.l||0}`).join('/')}|${unique.join('/')}`
+  };
+}
+function bestSpare(){
+  if(!S.spare.length)return 0;
+  const {key}=spareStateKey();
+  if(spareCache?.key===key)return spareCache.val;
+  const base=Math.round(force(S.fleet));
+  const val=rankedSpares(S.spare,p=>bestGain(p,base))[0].g;
+  spareCache={key,val};
+  return val;
+}
+const sparePulseHtml=top=>top>0?`<span>Weld a spare part <span class="gain">(+${num(top)})</span></span>`:'Weld a spare part';
+const spareQuietHtml=top=>top>0?`<span>Spare parts <span class="gain">(${S.spare.length} · <b class="up">+${num(top)}</b>)</span></span>`:`Spare parts (${S.spare.length})`;
+function uniqueSpares(){
+  const seen=new Set(),parts=[];
+  for(const p of S.spare){const k=spareKey(p);if(!seen.has(k)){seen.add(k);parts.push(p);}}
+  return parts;
+}
+function fillSpareGain(key,parts=uniqueSpares(),idx=0,top=-Infinity,base=Math.round(force(S.fleet))){
+  const job=++spareJob,from=screen;
+  const step=()=>{
+    if(job!==spareJob||screen!==from)return;
+    const t0=performance.now();
+    while(idx<parts.length&&(idx===0||performance.now()-t0<10)){
+      const g=bestGain(parts[idx++],base);if(g>top)top=g;
+    }
+    if(idx<parts.length){setTimeout(step,0);return;}
+    spareCache={key,val:top};
+    const b=view.querySelector('.foot [data-go="spares"]');
+    if(b&&top>0)b.innerHTML=b.matches('.pulse')?sparePulseHtml(top):spareQuietHtml(top);
+  };
+  setTimeout(step,0);
+}
 
 // In the first system there is always at least one piece that helps.
 function draw(e,r,aim=-1){let o;for(let i=0;i<30;i++){o=G.offer(e,r,aim);if(S.sector>1||o.some(p=>bestGain(p)>0))break;}return o;}
@@ -777,6 +837,7 @@ function line(el,ids,{can=()=>[],jam=false,tap,change}){
 let screen='',arg=null,stage=null,tick;
 const SCREENS={home,battle,loot,weld,welded,join,won,ship:shipView,spares,menu};
 function go(name,a=null,keep=false){
+  spareJob++;
   if((screen==='ship'&&(name!=='ship'||a.i!==arg.i))||(screen==='spares'&&name!=='spares'))$('toast').classList.remove('on');
   stage?.stop();stage=null;screen=name;arg=a;view.className='s-'+name;view.onclick=null;
   SCREENS[name]();if(screen!==name)return;chrome();
@@ -791,8 +852,25 @@ function next(){
   const n=S.hold.length,o=outlook();
   if(o.k>0)return {text:'Attack',data:'data-fight',o};
   if(n)return {text:n>1?`Open ${n} wrecks`:'Open the wreck',data:'data-go="loot"',o};
+  if(!S.spare.length)return {text:'Get more parts',data:'data-hunt',o,weak:true,top:0};
+  const {unique,key}=spareStateKey();
+  if(spareCache?.key===key){
+    const top=spareCache.val;
+    if(top>0)return {text:sparePulseHtml(top),data:'data-go="spares"',o,weak:true,top};
+    return {text:'Get more parts',data:'data-hunt',o,weak:true,top};
+  }
+  if(S.fleet.length>5&&unique.length>6){
+    const parts=uniqueSpares(),base=Math.round(force(S.fleet));
+    let top=-Infinity;
+    for(let i=0;i<parts.length;i++){
+      const g=bestGain(parts[i],base);if(g>top)top=g;
+      if(g>0)return {text:sparePulseHtml(0),data:'data-go="spares"',o,weak:true,defer:[key,parts,i+1,top,base]};
+    }
+    spareCache={key,val:top};
+    return {text:'Get more parts',data:'data-hunt',o,weak:true,top};
+  }
   const top=bestSpare();
-  if(top>0)return {text:`<span>Weld a spare part <span class="gain">(+${num(top)})</span></span>`,data:'data-go="spares"',o,weak:true,top};
+  if(top>0)return {text:sparePulseHtml(top),data:'data-go="spares"',o,weak:true,top};
   return {text:'Get more parts',data:'data-hunt',o,weak:true,top};
 }
 // A new ship or the end of a system is waiting on the home screen.
@@ -802,7 +880,17 @@ function home(){
   if(S.sector>1&&!S.seen.system&&!S.battle){go('won');return;}
   if(S.fleet.length<G.crewAt(S.sector,S.node)){go('join');return;}
   const dm=unpack(),e=front(),x=next(),n=S.node;
-  const spareBtn=S.spare.length&&!x.data.includes('spares')?(()=>{const top=x.top??bestSpare();return btn(top>0?`<span>Spare parts <span class="gain">(${S.spare.length} · <b class="up">+${num(top)}</b>)</span></span>`:`Spare parts (${S.spare.length})`,'data-go="spares"','quiet');})():'';
+  let spareBtn='',deferSpare=x.defer||null;
+  if(S.spare.length&&!x.data.includes('spares')){
+    let top=x.top;
+    if(top===undefined){
+      const {unique,key}=spareStateKey();
+      if(spareCache?.key===key)top=spareCache.val;
+      else if(S.fleet.length>5&&unique.length>6){top=0;deferSpare=[key];}
+      else top=bestSpare();
+    }
+    spareBtn=btn(spareQuietHtml(top),'data-go="spares"','quiet');
+  }
   const special=e.plain?'':`<p class="trick">${G.SHIELDS[e.f].rule}</p>`;
   const rule=e.rule===null?'':`<p class="trick">${G.RULES[e.rule].rule}</p>`;
   let tip='';if(x.weak&&S.fleet.length<=5){const b=G.bestOrder(S.fleet,e);if(G.raid(b.fleet,e,G.rng(1)).end!=='fled')tip='Another order could win this. Drag your ships.';}
@@ -814,6 +902,7 @@ function home(){
    <section class="mine"><p class="cap"><span>Your fleet</span><span><b id="force">${num(force(S.fleet))}</b> damage a round</span></p><div id="line"></div>${tip?`<p class="tip">${tip}</p>`:''}</section>
    ${raiding()?`<section class="raid"><i id="fill"></i><p><b>Raiding while you are away</b><span id="next"></span></p></section>`:''}
    <div class="foot">${btn(x.text,x.data,'pulse')}${x.text!=='Attack'?btn('Attack anyway','data-fight','quiet'):S.hold.length?btn(S.hold.length>1?`Open ${S.hold.length} wrecks`:'Open the wreck','data-go="loot"','quiet'):''}${spareBtn}</div>`;
+  if(deferSpare)fillSpareGain(...deferSpare);
   const ids=S.fleet.map((_,i)=>i);
   line($('line'),ids,{can:()=>ids.length>5?[]:fleetFiring(ids,e),jam:e.rule===0&&ids.length<=5,tap:i=>go('ship',{i}),change:()=>{const f0=force(S.fleet);S.fleet=ids.map(i=>S.fleet[i]);S.seen.order=1;visit('w');save();const f1=force(S.fleet);go('home',null,true);roll($('force'),f0,f1,400);if(Math.round(f1)!==Math.round(f0))$('force').closest('.cap').insertAdjacentHTML('beforeend',`<i class="float ${f1>f0?'up':'down'}">${f1>f0?'+':'−'}${num(Math.abs(f1-f0))}</i>`);}});
   timer();
@@ -1082,6 +1171,7 @@ function result(again=false){
   $('deck').innerHTML=b.end==='cut'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:e.sector===0&&e.i===0?'It broke apart!':'Destroyed!'}</h2><p class="lead">${B.offer.length===1?'Tap its cannon to take it':'Take one piece'}</p>${offers(B.offer)}`
     :b.end==='hole'?`<h2 class="big shout">${B.won?`${G.sectorName(B.won)} is free!`:'Overkill!'}</h2><p class="lead">You hit so hard that it became a black hole. No pieces, but <b>${B.dm} dark matter</b>. Tap a ship to use it.</p><div class="foot">${btn('Continue','data-done','pulse')}</div>`
     :`<h2 class="big">It got away</h2><p class="lead">You did ${num(done)} of ${num(e.shield+e.hull)} damage. A stronger fleet will get it.</p><div class="foot">${btn(x.text==='Attack'?'Try again':x.text,x.data,'pulse')}${btn('Home','data-done','quiet')}</div>`;
+  if(x?.defer)fillSpareGain(...x.defer);
 }
 
 /* ---------- menu ---------- */
